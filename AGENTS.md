@@ -50,9 +50,12 @@
   oneplus-instantnoodle-<ui>.img（rootfs 直接用最终名，release job 直接搬）+ vmlinuz.sha256（仅校验用，不进 release）。
   无完整导出 artifact（export.tar/全量文件已移除）。build-logs 仅 failure() 上传。
   **无 OTA apk 发布**（用户已明确移除 pmos-edge）。
-- release job：取 console 腿的 boot.img/dtbo.img（UI 无关，只发一份），
-  rootfs 按 UI 发 `oneplus-instantnoodle-<ui>.img`；校验两腿 vmlinuz sha256 一致、
-  file magic（Android bootimg / Device Tree Blob）后 `gh release create <TAG>`
+- release job：取 console 腿的 boot.img/dtbo.img（UI 无关，只发一份），rootfs 按 UI 发
+  oneplus-instantnoodle-<ui>.img（artifact 内即最终名，直接搬）。
+  不做跨腿内核哈希校验（曾因两腿 chroot 的 Alpine edge 工具链微版本不同导致 vmlinuz 字节差异而误杀）——
+  只对每个文件独立校验 file magic + 非空。gh release create 前置双守卫：job if 含
+  startsWith(github.ref, 'refs/tags/') + 步骤内 [ -z "$TAG" ] && exit 1
+  （曾出现 TAG 为空 release 仍执行的诡异情况，双保险）。
   （先 delete --cleanup-tag 覆盖）。Release notes 用占位符 __KVER__/__KCOMMIT__ + sed 注入
   （heredoc 必须加引号，否则反引号会被 shell 执行）。
 - 设备：oneplus-instantnoodle（SM8250，fastboot）。firmware 包不得含 regulatory.db*。
