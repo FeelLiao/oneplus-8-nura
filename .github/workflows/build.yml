@@ -49,7 +49,9 @@ jobs:
           V="$(printf '%s\n' "$MF" | awk '/^VERSION *=/ {print $3}')"
           P="$(printf '%s\n' "$MF" | awk '/^PATCHLEVEL *=/ {print $3}')"
           S="$(printf '%s\n' "$MF" | awk '/^SUBLEVEL *=/ {print $3}')"
-          E="$(printf '%s\n' "$MF" | awk '/^EXTRAVERSION *=/ {print $3; exit}')"
+          # NOTE: no "exit" in awk here - the Makefile is ~70KB (>64KB pipe buffer),
+          # an early awk exit SIGPIPEs the upstream printf and pipefail kills the step
+          E="$(printf '%s\n' "$MF" | awk '/^EXTRAVERSION *=/ {print $3}')"
           PKGVER="$V.$P.$S$E"
           test -n "$V" || { echo "ERROR: could not parse kernel version"; exit 1; }
           echo "pkgver=$PKGVER" >> "$GITHUB_OUTPUT"
@@ -203,13 +205,21 @@ jobs:
         if: success()
         shell: bash
         run: |
+          # Capture first, then grep: grep -q exits early on match and would SIGPIPE
+          # curl under pipefail if the cache list response exceeds the pipe buffer
           for i in $(seq 1 12); do
-            if curl -fsS -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
-              "https://api.github.com/repos/${{ github.repository }}/actions/caches" \
-              | grep -q "pmos-cache-${{ matrix.ui }}-${{ github.sha }}"; then
-              echo "CACHE OK: pmos-cache-${{ matrix.ui }}-${{ github.sha }}"
-              exit 0
-            fi
+            RESP="$(curl -fsS -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
+              "https://api.github.com/repos/${{ github.repository }}/actions/caches" || true)"
+            case "$RESP" in
+              *"cache:"*)
+                : ;;
+            esac
+            case "$RESP" in
+              *"pmos-cache-${{ matrix.ui }}-${{ github.sha }}"*)
+                echo "CACHE OK: pmos-cache-${{ matrix.ui }}-${{ github.sha }}"
+                exit 0
+                ;;
+            esac
             sleep 5
           done
           echo "ERROR: cache pmos-cache-${{ matrix.ui }}-${{ github.sha }} was NOT saved"
