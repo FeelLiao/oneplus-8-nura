@@ -56,7 +56,8 @@ jobs:
           test -n "$V" || { echo "ERROR: could not parse kernel version"; exit 1; }
           echo "pkgver=$PKGVER" >> "$GITHUB_OUTPUT"
           echo "kernel version: $PKGVER"
-          # Only tag pushes publish a Release
+          # Only tag pushes publish a Release (paths-ignore covers README/AGENTS
+          # on main; tags always build and release)
           if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref_type }}" = "tag" ]; then
             echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
             echo "release: yes (tag ${GITHUB_REF_NAME})"
@@ -234,10 +235,6 @@ jobs:
           for i in $(seq 1 12); do
             RESP="$(curl -fsS -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
               "https://api.github.com/repos/${{ github.repository }}/actions/caches" || true)"
-            case "$RESP" in
-              *"cache:"*)
-                : ;;
-            esac
             case "$RESP" in
               *"pmos-cache-${{ matrix.ui }}-${{ github.sha }}"*)
                 echo "CACHE OK: pmos-cache-${{ matrix.ui }}-${{ github.sha }}"

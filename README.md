@@ -1,3 +1,5 @@
+**English** | [简体中文](README.zh-CN.md)
+
 # oneplus-8-nura
 
 **Nura** (formerly postmarketOS) for the OnePlus 8 (`oneplus-instantnoodle`, Qualcomm SM8250) —

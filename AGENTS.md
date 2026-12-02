@@ -36,7 +36,8 @@
 - WSL2 内核支持 BLK_DEV_DM / BLK_DEV_LOOP，kpartx + losetup 正常。
 
 ## CI 结构（build.yml）
-- 触发：`push tags v*` / `push main`（paths-ignore 仅 README.md + AGENTS.md；workflow 自身变更会触发）/ `workflow_dispatch` 手动。
+- 触发：`push tags v*` / `push main`（paths-ignore 仅 README.md + AGENTS.md；tag 不做排除，永远构建）/ `workflow_dispatch` 手动。
+  文档双语：README.md（英文，默认）+ README.zh-CN.md，顶部互相链接切换。
   **只有 tag push 发布 Release**：prepare 里用 `github.ref_type == tag` 判断，非 tag 时 tag 输出为空，
   release job `if: needs.prepare.outputs.tag != ''`。手动触发时 GITHUB_REF_NAME 是分支名，不能当 tag 用。
 - prepare job：GitHub API 查 Xo666/mainline-instantnoodle master 最新 commit + raw Makefile 解析
