@@ -22,7 +22,9 @@
 - WSL2 内核支持 BLK_DEV_DM / BLK_DEV_LOOP，kpartx + losetup 正常。
 
 ## CI 结构（build.yml）
-- 触发：仅 `push: tags: v*`（无手动触发、无分支 push）。TAG=推的标签。
+- 触发：`push tags v*` / `push main`（paths-ignore README/AGENTS/workflows）/ `workflow_dispatch` 手动。
+  **只有 tag push 发布 Release**：prepare 里用 `github.ref_type == tag` 判断，非 tag 时 tag 输出为空，
+  release job `if: needs.prepare.outputs.tag != ''`。手动触发时 GITHUB_REF_NAME 是分支名，不能当 tag 用。
 - prepare job：GitHub API 查 Xo666/mainline-instantnoodle master 最新 commit + raw Makefile 解析
   VERSION/PATCHLEVEL/SUBLEVEL/EXTRAVERSION → 输出 commit/pkgver/tag（EXTRAVERSION 为空属正常）。
 - build job（matrix console/phosh 固定）：overlay 注入后 `Pin kernel source` 步骤

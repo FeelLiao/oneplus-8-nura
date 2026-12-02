@@ -2,8 +2,15 @@ name: Build flash images
 
 on:
   push:
+    branches:
+      - main
+    paths-ignore:
+      - "README.md"
+      - "AGENTS.md"
+      - ".github/workflows/**"
     tags:
       - "v*"
+  workflow_dispatch:
 
 concurrency:
   group: build-${{ github.ref }}
@@ -47,7 +54,14 @@ jobs:
           test -n "$V" || { echo "ERROR: could not parse kernel version"; exit 1; }
           echo "pkgver=$PKGVER" >> "$GITHUB_OUTPUT"
           echo "kernel version: $PKGVER"
-          echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          # Only tag pushes publish a Release
+          if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref_type }}" = "tag" ]; then
+            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+            echo "release: yes (tag ${GITHUB_REF_NAME})"
+          else
+            echo "tag=" >> "$GITHUB_OUTPUT"
+            echo "release: no (build only)"
+          fi
 
   build:
     needs: prepare
@@ -253,6 +267,7 @@ jobs:
 
   release:
     needs: build
+    if: needs.prepare.outputs.tag != ''
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:

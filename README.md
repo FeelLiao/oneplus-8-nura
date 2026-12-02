@@ -23,13 +23,17 @@ Artifacts 里另有完整导出 `postmarketos-oneplus-instantnoodle-<ui>`
 
 ## 触发构建
 
-- **推送 `v*` 标签**即触发（这是唯一触发方式）：
-  ```sh
-  git tag v1.0 && git push origin v1.0
-  ```
-- CI 会自动：查询上游 master 最新 commit → 解析 Makefile 得到内核版本 → 下载源码包并实时计算校验和
-  → 编译 console + phosh 两个 rootfs（boot/dtbo 只做一次的差异体现在各自产物）→ 发布到该 tag 的 Release
-- 内核全量编译约 30-50 分钟/腿；缓存命中后显著加快
+三种触发方式，**只有推送 `v*` 标签会发布 Release**：
+
+| 触发方式 | 行为 |
+| --- | --- |
+| `git tag v1.0 && git push origin v1.0` | 构建 console + phosh 并发布 Release `v1.0`（刷机包） |
+| push 到 `main` 分支（README/AGENTS/workflow 变更除外） | 只构建验证，不发 Release |
+| Actions → Build flash images → Run workflow | 只构建验证，不发 Release |
+
+每次构建都会：查询上游 master 最新 commit → 解析 Makefile 得到内核版本 → 下载源码包并实时计算校验和
+→ 编译 console + phosh 两套 rootfs → tag 触发时发布到该 tag 的 Release。
+内核全量编译约 30-50 分钟/腿，缓存命中后显著加快。
 
 
 ## 刷机（fastboot）
