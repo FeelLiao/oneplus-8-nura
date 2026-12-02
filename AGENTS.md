@@ -54,8 +54,11 @@
   oneplus-instantnoodle-<ui>.img（artifact 内即最终名，直接搬）。
   不做跨腿内核哈希校验（曾因两腿 chroot 的 Alpine edge 工具链微版本不同导致 vmlinuz 字节差异而误杀）——
   只对每个文件独立校验 file magic + 非空。gh release create 前置双守卫：job if 含
-  startsWith(github.ref, 'refs/tags/') + 步骤内 [ -z "$TAG" ] && exit 1
-  （曾出现 TAG 为空 release 仍执行的诡异情况，双保险）。
+  最终守卫（两轮 CI 误触发后定型）：release 的 if 只看 ref 与 build 结果
+  = startsWith(github.ref, 'refs/tags/') && needs.build.result == 'success'，
+  **不依赖 prepare outputs**（曾出现 TAG 为空 release 仍执行的诡异情况——疑似 run 使用了旧版
+  workflow 文件，如 tag 指向旧 commit；不猜原因，直接去掉这个依赖）。TAG/KVER/KCOMMIT 在
+  release 内有 fallback：TAG 取 GITHUB_REF#refs/tags/，KVER/KCOMMIT 为空时现场查上游 API。
   （先 delete --cleanup-tag 覆盖）。Release notes 用占位符 __KVER__/__KCOMMIT__ + sed 注入
   （heredoc 必须加引号，否则反引号会被 shell 执行）。
 - 设备：oneplus-instantnoodle（SM8250，fastboot）。firmware 包不得含 regulatory.db*。
