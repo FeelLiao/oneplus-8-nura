@@ -246,41 +246,29 @@ jobs:
           echo "ERROR: cache pmos-cache-${{ matrix.ui }}-${{ github.sha }} was NOT saved"
           exit 1
 
-      - name: Export artifacts
+      - name: Export flash files
         run: |
           cd /tmp/pmbootstrap
           ./pmbootstrap.py export ./export
-          mkdir -p "$GITHUB_WORKSPACE/artifacts" "$GITHUB_WORKSPACE/flash"
-          tar -ch -C ./export -f "$GITHUB_WORKSPACE/artifacts/export.tar" .
-          cp -aL ./export/. "$GITHUB_WORKSPACE/artifacts/" 2>/dev/null || true
-          echo "=== full export inventory ==="
-          find "$GITHUB_WORKSPACE/artifacts/" -type f -printf '%P %s bytes\n' | sort
-          # Flash files (boot/dtbo are UI-independent; rootfs carries the UI)
+          mkdir -p "$GITHUB_WORKSPACE/flash"
+          # Flash files only - artifacts mirror the release contents exactly:
+          # boot.img + dtbo.img (UI-independent) and one per-UI rootfs.
           cp -L ./export/boot.img "$GITHUB_WORKSPACE/flash/boot.img"
           cp -L ./export/dtbo.img "$GITHUB_WORKSPACE/flash/dtbo.img"
           ROOTFS="$(find ./export -maxdepth 1 -name '*.img' ! -name 'boot.img' ! -name 'dtbo.img' | head -1)"
           test -n "$ROOTFS" && test -s "$ROOTFS" || { echo "ERROR: rootfs image missing"; exit 1; }
-          cp -L "$ROOTFS" "$GITHUB_WORKSPACE/flash/rootfs.img"
-          # Kernel identity for cross-UI verification
-          sha256sum "$GITHUB_WORKSPACE/artifacts/vmlinuz" | awk '{print $1}' > "$GITHUB_WORKSPACE/flash/vmlinuz.sha256"
+          cp -L "$ROOTFS" "$GITHUB_WORKSPACE/flash/oneplus-instantnoodle-${{ matrix.ui }}.img"
+          # Kernel identity for cross-UI verification (tiny, verification only)
+          sha256sum ./export/vmlinuz | awk '{print $1}' > "$GITHUB_WORKSPACE/flash/vmlinuz.sha256"
           echo "=== flash files ==="
           ls -la "$GITHUB_WORKSPACE/flash/"
-          file "$GITHUB_WORKSPACE/flash/boot.img" "$GITHUB_WORKSPACE/flash/rootfs.img" "$GITHUB_WORKSPACE/flash/dtbo.img"
-          for f in boot.img rootfs.img dtbo.img vmlinuz.sha256; do
+          file "$GITHUB_WORKSPACE/flash/boot.img" \
+            "$GITHUB_WORKSPACE/flash/oneplus-instantnoodle-${{ matrix.ui }}.img" \
+            "$GITHUB_WORKSPACE/flash/dtbo.img"
+          for f in boot.img dtbo.img "oneplus-instantnoodle-${{ matrix.ui }}.img" vmlinuz.sha256; do
             test -s "$GITHUB_WORKSPACE/flash/$f" || { echo "ERROR: missing/empty $f"; exit 1; }
           done
-          find "$GITHUB_WORKSPACE/artifacts/dtbs/" -name '*.dtb' | grep -q . \
-            || { echo "ERROR: dtbs not exported"; exit 1; }
-          test -s "$GITHUB_WORKSPACE/artifacts/export.tar" \
-            || { echo "ERROR: export.tar empty"; exit 1; }
-          echo "EXPORT VERIFIED OK"
-
-      - name: Upload full artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: postmarketos-oneplus-instantnoodle-${{ matrix.ui }}
-          path: artifacts/
-          retention-days: 7
+          echo "FLASH EXPORT VERIFIED OK"
 
       - name: Upload flash files
         uses: actions/upload-artifact@v4
@@ -290,7 +278,7 @@ jobs:
           retention-days: 14
 
       - name: Upload build logs
-        if: always()
+        if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: build-logs-${{ matrix.ui }}
@@ -324,11 +312,11 @@ jobs:
           test -f dl/flash-console/boot.img || { echo "ERROR: console leg missing"; exit 1; }
           cp dl/flash-console/boot.img rel/boot.img
           cp dl/flash-console/dtbo.img rel/dtbo.img
-          # rootfs carries the UI -> publish one per UI
+          # rootfs carries the UI -> already named oneplus-instantnoodle-<ui>.img
           for d in dl/flash-*; do
             UI="${d#dl/flash-}"
-            test -f "$d/rootfs.img" \
-              && cp "$d/rootfs.img" "rel/oneplus-instantnoodle-$UI.img" \
+            test -f "$d/oneplus-instantnoodle-$UI.img" \
+              && cp "$d/oneplus-instantnoodle-$UI.img" rel/ \
               && echo "collected rootfs: oneplus-instantnoodle-$UI.img"
           done
           test -f rel/oneplus-instantnoodle-console.img \

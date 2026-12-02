@@ -17,8 +17,7 @@ master **最新主线内核源码**构建可刷机镜像并发布到对应 Relea
 | `sha256sums.txt` | 全部资产校验和 |
 
 `boot.img` / `dtbo.img` 与 UI 无关（UI 只存在于 rootfs 里）；CI 会校验两条构建腿的内核哈希一致后才发布单一 boot/dtbo。
-Artifacts 里另有完整导出 `postmarketos-oneplus-instantnoodle-<ui>`
-（含 boot.img / dtbo.img / rootfs / initramfs / vmlinuz / dtbs / export.tar）。
+非 Release 构建时，同样的文件会作为 Artifacts 上传（`flash-console` / `flash-phosh`）。
 
 ## 触发构建
 
@@ -78,13 +77,15 @@ fastboot reboot
 
 ## Artifacts（非 Release 构建）
 
-push `main` 或手动触发的构建不发布 Release，但**产物都在本次运行的 Artifacts 里**下载：
+push `main` 或手动触发的构建不发布 Release，但 **Artifacts 与 Release 内容完全一致**——每个 UI 一个：
 
 | Artifact | 内容 | 保留 |
 | --- | --- | --- |
-| `flash-console` / `flash-phosh` | boot.img / rootfs.img / dtbo.img（直接可刷） | 14 天 |
-| `postmarketos-oneplus-instantnoodle-<ui>` | 完整导出（boot / dtbo / rootfs / initramfs / vmlinuz / dtbs / export.tar） | 7 天 |
-| `build-logs-<ui>` | pmbootstrap 构建日志（失败排查用） | 默认 |
+| `flash-console` | boot.img + dtbo.img + oneplus-instantnoodle-console.img | 14 天 |
+| `flash-phosh` | boot.img + dtbo.img + oneplus-instantnoodle-phosh.img | 14 天 |
+
+构建日志仅在**失败时**以 `build-logs-<ui>` 上传。
+
 
 ## 项目结构
 

@@ -20,8 +20,7 @@ them to a GitHub Release.
 
 `boot.img` and `dtbo.img` are UI-independent (the UI lives entirely in the rootfs); CI verifies
 that both build legs produced an identical kernel before publishing a single boot/dtbo pair.
-Full exports are also available as Artifacts:
-`postmarketos-oneplus-instantnoodle-<ui>` (boot.img / dtbo.img / rootfs / initramfs / vmlinuz / dtbs / export.tar).
+On non-release builds the same files are attached as Artifacts (`flash-console` / `flash-phosh`).
 
 ## Triggering a build
 
@@ -84,14 +83,16 @@ boot image and reflash the boot partition automatically.
 
 ## Artifacts (non-Release builds)
 
-Builds triggered by a `main` push or manually do **not** publish a Release, but all outputs
-are attached as Artifacts of the run:
+Builds triggered by a `main` push or manually do **not** publish a Release, but their
+Artifacts mirror the release contents exactly — one artifact per UI variant:
 
 | Artifact | Contents | Retention |
 | --- | --- | --- |
-| `flash-console` / `flash-phosh` | boot.img / rootfs.img / dtbo.img (directly flashable) | 14 days |
-| `postmarketos-oneplus-instantnoodle-<ui>` | Full export (boot / dtbo / rootfs / initramfs / vmlinuz / dtbs / export.tar) | 7 days |
-| `build-logs-<ui>` | pmbootstrap build log (for troubleshooting) | default |
+| `flash-console` | boot.img + dtbo.img + oneplus-instantnoodle-console.img | 14 days |
+| `flash-phosh` | boot.img + dtbo.img + oneplus-instantnoodle-phosh.img | 14 days |
+
+Build logs are attached as `build-logs-<ui>` **only when a build fails**.
+
 
 ## Repository layout
 
