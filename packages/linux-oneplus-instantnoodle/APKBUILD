@@ -1,6 +1,8 @@
 # Reference: <https://postmarketos.org/vendorkernel>
 # Kernel config based on: arch/arm64/configs/op8_defconfig
-# Source: Xo666/mainline-instantnoodle, branch master (v6.19.0)
+# Source: Xo666/mainline-instantnoodle master latest commit
+# (CI rewrites pkgver/_commit/sha512sums below to the resolved commit at build time;
+#  the values kept here are a known-good baseline: v6.19.0 @ a00235f57)
 maintainer="SQL0106 <liuqiansheng090106@gmail.com>"
 _flavor="oneplus-instantnoodle"
 pkgname=linux-$_flavor
