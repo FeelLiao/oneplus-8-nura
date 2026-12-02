@@ -92,14 +92,20 @@ jobs:
       - name: Clone pmbootstrap
         run: |
           git clone --depth 1 \
-            https://gitlab.postmarketos.org/postmarketOS/pmbootstrap.git /tmp/pmbootstrap
+            https://gitlab.nura.eco/nura/pmbootstrap.git /tmp/pmbootstrap
 
       - name: Prepare pmaports with device overlay
         run: |
           PMAPORTS="$HOME/.local/var/pmbootstrap/cache_git/pmaports"
           mkdir -p "$PMAPORTS"
+          # pmbootstrap validates the pmaports git remote URL, and the expected
+          # URL changed with the postmarketOS->nura rename (3.12.x wants
+          # gitlab.postmarketos.org, >=3.13 wants gitlab.nura.eco).
+          # Register BOTH remotes so any pmbootstrap version passes the check.
           git clone --depth 1 \
-            https://gitlab.postmarketos.org/postmarketOS/pmaports.git "$PMAPORTS"
+            https://gitlab.nura.eco/nura/pmaports.git "$PMAPORTS"
+          git -C "$PMAPORTS" remote add postmarketos \
+            https://gitlab.postmarketos.org/postmarketOS/pmaports.git
           cp -r packages/device-oneplus-instantnoodle "$PMAPORTS/device/testing/"
           cp -r packages/linux-oneplus-instantnoodle "$PMAPORTS/device/testing/"
           cp -r packages/firmware-oneplus-instantnoodle "$PMAPORTS/device/testing/"
