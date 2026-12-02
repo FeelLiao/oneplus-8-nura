@@ -26,7 +26,9 @@
   不随 master 漂移（3.13.0 的 nura.eco remote 校验曾把 CI 搞挂，本地 3.12.1 却正常）。升级 pin 需刻意进行，
   升级后重新跑一遍本地构建验证再改。
 - pmaports remote 校验随 pmbootstrap 版本变（3.12.x 要 gitlab.postmarketos.org，>=3.13.0 要 gitlab.nura.eco）；
-  CI 里 pmaports 同时注册两个 remote（origin=nura.eco + postmarketos=postmarketos.org），任何版本都能过校验。
+  CI 里把 postmarketos.org 用 `git remote set-url --add origin` 挂为 origin 的第二 URL（**不能另加 remote**：
+  新 remote 没 fetch 过 refs，pmbootstrap 读 channels.cfg 的 `git show <remote>/main` 会报 invalid object name，
+  CI 二次失败已验证）。origin 克隆即有 refs/remotes/origin/main，两版 pmbootstrap 都选中 origin，均通过。
 - WSL2 内核支持 BLK_DEV_DM / BLK_DEV_LOOP，kpartx + losetup 正常。
 
 ## CI 结构（build.yml）

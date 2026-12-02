@@ -106,10 +106,13 @@ jobs:
           # pmbootstrap validates the pmaports git remote URL, and the expected
           # URL changed with the postmarketOS->nura rename (3.12.x wants
           # gitlab.postmarketos.org, >=3.13 wants gitlab.nura.eco).
-          # Register BOTH remotes so any pmbootstrap version passes the check.
+          # Register BOTH URLs on the SAME remote "origin": origin already has
+          # fetched refs (refs/remotes/origin/main) from the clone, and
+          # pmbootstrap reads channels.cfg via 'git show <remote>/main' - a
+          # remote added without fetching has no refs and breaks that.
           git clone --depth 1 \
             https://gitlab.nura.eco/nura/pmaports.git "$PMAPORTS"
-          git -C "$PMAPORTS" remote add postmarketos \
+          git -C "$PMAPORTS" remote set-url --add origin \
             https://gitlab.postmarketos.org/postmarketOS/pmaports.git
           cp -r packages/device-oneplus-instantnoodle "$PMAPORTS/device/testing/"
           cp -r packages/linux-oneplus-instantnoodle "$PMAPORTS/device/testing/"
