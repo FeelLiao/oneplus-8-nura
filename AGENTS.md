@@ -47,7 +47,7 @@
   `$WORK/cache_distfiles`（pmbootstrap 的 SRCDEST），sha512 实时计算后 sed 注入 → 保证自动跟随上游且校验真实。
 - 缓存：key `pmos-cache-<ui>-<sha>` + restore-keys 前缀，save 后 caches API 自验证。
 - 导出：**Artifacts 与 Release 内容完全一致**——flash-<ui> artifact 内含 boot.img + dtbo.img +
-  oneplus-instantnoodle-<ui>.img（rootfs 直接用最终名，release job 直接搬）+ vmlinuz.sha256（仅校验用，不进 release）。
+  oneplus-instantnoodle-<ui>.img（rootfs 直接用最终名，release job 直接搬）。vmlinuz.sha256 已随跨腿校验一起移除。
   无完整导出 artifact（export.tar/全量文件已移除）。build-logs 仅 failure() 上传。
   **无 OTA apk 发布**（用户已明确移除 pmos-edge）。
 - release job：取 console 腿的 boot.img/dtbo.img（UI 无关，只发一份），rootfs 按 UI 发
