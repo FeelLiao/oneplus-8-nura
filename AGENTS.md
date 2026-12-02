@@ -55,5 +55,5 @@
 - 密钥：`ci/keys/pmos@local-ci.rsa`（私钥已入仓，勿外泄）。
 
 ## 待办 / 风险
-- 本仓库首次 CI 运行尚未验证：push 后观察 Actions（预计首跑 ~50 分钟/腿）。
+- build job 两腿（console/phosh）的完整构建尚未在 CI 跑通：SIGPIPE 修复后重推 main 观察（预计 ~50 分钟/腿）。
 - 无 OTA 机制：系统更新 = 重刷新 Release 的 boot.img + super 镜像。
