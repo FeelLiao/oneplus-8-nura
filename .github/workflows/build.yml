@@ -18,7 +18,8 @@ permissions:
 
 jobs:
   prepare:
-    runs-on: ubuntu-latest
+    # Tiny job (API queries only) - x86_64 runner, version pinned
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       commit: ${{ steps.kernel.outputs.commit }}
@@ -63,7 +64,10 @@ jobs:
 
   build:
     needs: prepare
-    runs-on: ubuntu-latest
+    # arm64 hosted runner (free for public repos): host arch == target arch,
+    # so ALL packages (incl. systemd which has no cross support and was
+    # qemu-emulated on x86_64) build natively - no QEMU emulation anywhere.
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 300
     strategy:
       fail-fast: false
@@ -297,7 +301,7 @@ jobs:
   release:
     needs: build
     if: needs.prepare.outputs.tag != ''
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       GH_TOKEN: ${{ github.token }}
