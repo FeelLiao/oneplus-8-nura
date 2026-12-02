@@ -1,0 +1,5 @@
+release/
+*.img
+*.img.sha256
+pmwork/
+__pycache__/

@@ -1,0 +1,76 @@
+# Reference: <https://postmarketos.org/vendorkernel>
+# Kernel config based on: arch/arm64/configs/op8_defconfig
+# Source: Xo666/mainline-instantnoodle, branch master (v6.19.0)
+maintainer="SQL0106 <liuqiansheng090106@gmail.com>"
+_flavor="oneplus-instantnoodle"
+pkgname=linux-$_flavor
+pkgver=6.19.0
+pkgrel=0
+pkgdesc="Mainline kernel for OnePlus 8 (instantnoodle)"
+arch="aarch64"
+_carch="arm64"
+url="https://github.com/Xo666/mainline-instantnoodle"
+license="GPL-2.0-only"
+options="!strip !check !tracedeps
+	pmb:cross-native
+"
+makedepends="
+	bash
+	bison
+	clang
+	elfutils-dev
+	findutils
+	flex
+	linux-headers
+	lld
+	llvm
+	openssl-dev
+	pahole
+	perl
+	postmarketos-installkernel
+	python3
+"
+
+# Source
+_commit="a00235f5718be6dda1ea112f748c25ece33ad077"
+_config="config-$_flavor.$arch"
+source="
+	$pkgname-$pkgver.tar.gz::https://github.com/Xo666/mainline-instantnoodle/archive/$_commit/$pkgname-$pkgver.tar.gz
+	$_config
+"
+builddir="$srcdir/mainline-instantnoodle-$_commit"
+
+prepare() {
+	default_prepare
+	cp "$srcdir/config-$_flavor.$arch" .config
+	# Trim the upstream developer config: drop debug info to keep the
+	# cross-compile fast and the resulting package small
+	./scripts/config --disable DEBUG_INFO
+}
+
+build() {
+	unset LDFLAGS
+	make ARCH="$_carch" LLVM=1 \
+		KBUILD_BUILD_VERSION="$((pkgrel + 1 ))-$_flavor"
+}
+
+package() {
+	mkdir -p "$pkgdir"/boot
+
+	make zinstall modules_install dtbs_install \
+		ARCH="$_carch" \
+		LLVM=1 \
+		INSTALL_PATH="$pkgdir"/boot/ \
+		INSTALL_MOD_PATH="$pkgdir"/usr \
+		INSTALL_MOD_STRIP=1 \
+		INSTALL_DTBS_PATH="$pkgdir/boot/dtbs"
+	rm -f "$pkgdir"/usr/lib/modules/*/build "$pkgdir"/usr/lib/modules/*/source
+
+	install -D "$builddir"/include/config/kernel.release \
+		"$pkgdir"/usr/share/kernel/$_flavor/kernel.release
+}
+
+sha512sums="
+6ac0d9a827f00f69dbe07700b0b3fbcf3ee2f287d8016671d17e10aa572841121a5c6268f93adb74ce1f036ff834146e95b03a42e01ec3136f873e098aa66651  linux-oneplus-instantnoodle-6.19.0.tar.gz
+9dea0b9f430f53c023afa9381346da18ba7cad9d6f7250cab9d28379ffbfdd2bebf2d0fbb06b0e62777af584c1ee6c6e13857f9aff9f092ab459eff07f771513  config-oneplus-instantnoodle.aarch64
+"

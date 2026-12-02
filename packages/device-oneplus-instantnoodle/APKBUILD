@@ -1,0 +1,44 @@
+# Reference: <https://postmarketos.org/devicepkg>
+maintainer="SQL0106 <liuqiansheng090106@gmail.com>"
+pkgname=device-oneplus-instantnoodle
+pkgdesc="OnePlus 8"
+pkgver=1
+pkgrel=0
+url="https://postmarketos.org"
+license="MIT"
+arch="aarch64"
+options="!check !archcheck"
+depends="
+	alsa-oneplus-instantnoodle
+	firmware-oneplus-instantnoodle
+	linux-oneplus-instantnoodle
+	mkbootimg
+	postmarketos-base
+"
+makedepends="
+	devicepkg-dev
+	dtc
+"
+source="
+	deviceinfo
+	kernel-cmdline.conf
+	sm8250-oneplus-instantnoodle-empty.dts
+"
+
+build() {
+	devicepkg_build $startdir $pkgname
+
+	dtc -O dtb -o "$srcdir/dtbo.img" -I dts "$srcdir/sm8250-oneplus-instantnoodle-empty.dts"
+}
+
+package() {
+	devicepkg_package $startdir $pkgname
+
+	install -Dm644 "$srcdir/dtbo.img" "$pkgdir/boot/dtbo.img"
+}
+
+sha512sums="
+5d3ed2a8aa69d8fc95c22574311092a8aae67805781c3ac962bbbb25f7173435820a855d242d139437a2db36460e14adb83ed2bb99da6db1871962acb5e30bf6  deviceinfo
+04cc87ed6b0041ede7edb2693ee4dd58d6ac8f1b036a0b37e1a86cce57b66e35d9f400a3ea75d75278b028132535033915f3a2fff919866e85336c5f92a68ffe  kernel-cmdline.conf
+947de47f4be07ac6e33a07577a1a75c6c5a6fcb0db1284ef2c93958eada74fa1d5e2a4adea3697d42805d2d27837a1f59c4ff0616fbeb7c989ce84ceaf65d9a9  sm8250-oneplus-instantnoodle-empty.dts
+"

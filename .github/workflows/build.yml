@@ -1,0 +1,370 @@
+name: Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      ui:
+        description: "UI to build"
+        required: false
+        default: "all"
+        type: choice
+        options:
+          - all
+          - console
+          - phosh
+      release:
+        description: "Release tag to publish flash files (empty = build only)"
+        required: false
+        default: "v1.0"
+        type: string
+  push:
+    branches: [main]
+    paths-ignore:
+      - "README.md"
+      - "AGENTS.md"
+      - ".github/workflows/**"
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      uis: ${{ steps.set.outputs.uis }}
+      release: ${{ steps.set.outputs.release }}
+    steps:
+      - name: Resolve matrix and release tag
+        id: set
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            UI="${{ inputs.ui }}"
+            RELEASE="${{ inputs.release }}"
+          else
+            UI="all"
+            RELEASE=""
+          fi
+          case "$UI" in
+            all) echo 'uis=["console","phosh"]' >> "$GITHUB_OUTPUT" ;;
+            *) printf 'uis=["%s"]\n' "$UI" >> "$GITHUB_OUTPUT" ;;
+          esac
+          echo "release=$RELEASE" >> "$GITHUB_OUTPUT"
+          echo "matrix uis: $UI, release tag: ${RELEASE:-none}"
+
+  build:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        ui: ${{ fromJSON(needs.prepare.outputs.uis) }}
+    env:
+      UI: ${{ matrix.ui }}
+      PMB: /tmp/pmbootstrap/pmbootstrap.py
+      WORK: /home/runner/.local/var/pmbootstrap
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install host dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            python3 python3-requests \
+            git kpartx util-linux e2fsprogs \
+            openssl tar bzip2 xz-utils \
+            qemu-user-static binfmt-support
+
+      - name: Clone pmbootstrap
+        run: |
+          git clone --depth 1 \
+            https://gitlab.postmarketos.org/postmarketOS/pmbootstrap.git /tmp/pmbootstrap
+
+      - name: Prepare pmaports with device overlay
+        run: |
+          PMAPORTS="$HOME/.local/var/pmbootstrap/cache_git/pmaports"
+          mkdir -p "$PMAPORTS"
+          git clone --depth 1 \
+            https://gitlab.postmarketos.org/postmarketOS/pmaports.git "$PMAPORTS"
+          cp -r packages/device-oneplus-instantnoodle "$PMAPORTS/device/testing/"
+          cp -r packages/linux-oneplus-instantnoodle "$PMAPORTS/device/testing/"
+          cp -r packages/firmware-oneplus-instantnoodle "$PMAPORTS/device/testing/"
+          cp -r packages/alsa-oneplus-instantnoodle "$PMAPORTS/device/testing/"
+
+      - name: Pre-seed pmbootstrap config
+        run: |
+          CFG="$HOME/.config/pmbootstrap_v3.cfg"
+          mkdir -p "$(dirname "$CFG")"
+          cat > "$CFG" <<'EOF'
+          [pmbootstrap]
+          device = oneplus-instantnoodle
+          kernel = oneplus-instantnoodle
+          ui = console
+          EOF
+
+      - name: Init pmbootstrap (non-interactive)
+        run: |
+          cd /tmp/pmbootstrap
+          yes "" | ./pmbootstrap.py -y init
+
+      - name: Set UI
+        run: |
+          cd /tmp/pmbootstrap
+          ./pmbootstrap.py config ui "$UI"
+
+      - name: Restore build cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            /home/runner/.local/var/pmbootstrap/packages
+            /home/runner/.local/var/pmbootstrap/config_abuild
+            /home/runner/.local/var/pmbootstrap/config_apk_keys
+            /home/runner/.local/var/pmbootstrap/cache_ccache_x86_64
+            /home/runner/.local/var/pmbootstrap/cache_ccache_aarch64
+          key: pmos-cache-${{ matrix.ui }}-${{ github.sha }}
+          restore-keys: |
+            pmos-cache-${{ matrix.ui }}-
+            pmos-cache-
+
+      - name: Install fixed signing keys
+        run: |
+          mkdir -p "$WORK/config_abuild" "$WORK/config_apk_keys"
+          cp ci/keys/abuild.conf ci/keys/pmos@local-ci.rsa ci/keys/pmos@local-ci.rsa.pub "$WORK/config_abuild/"
+          cp ci/keys/pmos@local-ci.rsa.pub "$WORK/config_apk_keys/"
+          chmod 644 "$WORK/config_abuild/pmos@local-ci.rsa"
+          chmod -R a+rwX "$WORK/packages" || true
+          echo "installed keys:"
+          ls -la "$WORK/config_abuild" "$WORK/config_apk_keys"
+
+      - name: Build image
+        run: |
+          cd /tmp/pmbootstrap
+          ./pmbootstrap.py -y -j 4 install --password 147147
+
+      - name: Dump pmbootstrap log on failure
+        if: failure()
+        run: |
+          echo "=== df -h ==="
+          df -h
+          echo "=== pmbootstrap log.txt tail ==="
+          tail -n 200 "$WORK/log.txt" 2>/dev/null || true
+
+      - name: Upload built packages
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pmos-packages-${{ matrix.ui }}
+          path: /home/runner/.local/var/pmbootstrap/packages
+          retention-days: 7
+
+      - name: Make cache paths readable
+        run: |
+          sudo chmod -R a+rX "$WORK/config_abuild" \
+            "$WORK/config_apk_keys" || true
+
+      - name: Save build cache
+        if: success()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            /home/runner/.local/var/pmbootstrap/packages
+            /home/runner/.local/var/pmbootstrap/config_abuild
+            /home/runner/.local/var/pmbootstrap/config_apk_keys
+            /home/runner/.local/var/pmbootstrap/cache_ccache_x86_64
+            /home/runner/.local/var/pmbootstrap/cache_ccache_aarch64
+          key: pmos-cache-${{ matrix.ui }}-${{ github.sha }}
+
+      - name: Verify build cache saved
+        if: success()
+        shell: bash
+        run: |
+          for i in $(seq 1 12); do
+            if curl -fsS -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
+              "https://api.github.com/repos/${{ github.repository }}/actions/caches" \
+              | grep -q "pmos-cache-${{ matrix.ui }}-${{ github.sha }}"; then
+              echo "CACHE OK: pmos-cache-${{ matrix.ui }}-${{ github.sha }}"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "ERROR: cache pmos-cache-${{ matrix.ui }}-${{ github.sha }} was NOT saved"
+          exit 1
+
+      - name: Export artifacts
+        run: |
+          cd /tmp/pmbootstrap
+          ./pmbootstrap.py export ./export
+          mkdir -p "$GITHUB_WORKSPACE/artifacts" "$GITHUB_WORKSPACE/flash"
+          tar -ch -C ./export -f "$GITHUB_WORKSPACE/artifacts/export.tar" .
+          cp -aL ./export/. "$GITHUB_WORKSPACE/artifacts/" 2>/dev/null || true
+          echo "=== full export inventory ==="
+          find "$GITHUB_WORKSPACE/artifacts/" -type f -printf '%P %s bytes\n' | sort
+          # Flash files for the release (plain names, UI suffix added by release job)
+          cp -L ./export/boot.img "$GITHUB_WORKSPACE/flash/boot.img"
+          cp -L ./export/dtbo.img "$GITHUB_WORKSPACE/flash/dtbo.img"
+          # Signing pubkey travels with the flash artifact (release job has no checkout)
+          cp ci/keys/pmos@local-ci.rsa.pub "$GITHUB_WORKSPACE/flash/"
+          ROOTFS="$(find ./export -maxdepth 1 -name '*.img' ! -name 'boot.img' ! -name 'dtbo.img' | head -1)"
+          test -n "$ROOTFS" && test -s "$ROOTFS" || { echo "ERROR: rootfs image missing"; exit 1; }
+          cp -L "$ROOTFS" "$GITHUB_WORKSPACE/flash/rootfs.img"
+          echo "=== flash files ==="
+          ls -la "$GITHUB_WORKSPACE/flash/"
+          file "$GITHUB_WORKSPACE/flash/boot.img" "$GITHUB_WORKSPACE/flash/rootfs.img" "$GITHUB_WORKSPACE/flash/dtbo.img"
+          for f in boot.img rootfs.img dtbo.img; do
+            test -s "$GITHUB_WORKSPACE/flash/$f" || { echo "ERROR: missing/empty $f"; exit 1; }
+          done
+          find "$GITHUB_WORKSPACE/artifacts/dtbs/" -name '*.dtb' | grep -q . \
+            || { echo "ERROR: dtbs not exported"; exit 1; }
+          test -s "$GITHUB_WORKSPACE/artifacts/export.tar" \
+            || { echo "ERROR: export.tar empty"; exit 1; }
+          echo "EXPORT VERIFIED OK"
+
+      - name: Upload full artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: postmarketos-oneplus-instantnoodle-${{ matrix.ui }}
+          path: artifacts/
+
+      - name: Upload flash files
+        uses: actions/upload-artifact@v4
+        with:
+          name: flash-${{ matrix.ui }}
+          path: flash/
+
+      - name: Upload build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs-${{ matrix.ui }}
+          path: |
+            /home/runner/.local/var/pmbootstrap/log.txt
+          if-no-files-found: ignore
+
+      - name: Publish apk repository to GitHub Release
+        if: matrix.ui == 'console'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          APKREPO="$RUNNER_TEMP/apk-repo"
+          mkdir -p "$APKREPO"
+          AARCH="$WORK/packages/edge/aarch64"
+          cp -L "$AARCH"/APKINDEX.tar.gz "$AARCH"/*.apk "$APKREPO/"
+          cp ci/keys/pmos@local-ci.rsa.pub "$APKREPO/"
+          echo "=== apk repository contents ==="
+          ls -la "$APKREPO"
+          test -s "$APKREPO/APKINDEX.tar.gz" || { echo "ERROR: APKINDEX missing"; exit 1; }
+          test "$(ls "$APKREPO"/*.apk | wc -l)" -ge 4 || { echo "ERROR: too few apks"; exit 1; }
+          TAG="pmos-edge"
+          gh release delete "$TAG" --yes --cleanup-tag >/dev/null 2>&1 || true
+          gh release create "$TAG" "$APKREPO"/* \
+            --repo "${{ github.repository }}" \
+            --title "Nura edge apk repo (rolling)" \
+            --notes "滚动 apk 仓库。设备端 apk update && apk upgrade 升级自编译包。内核包更新后 boot 分区会自动重刷（deviceinfo_flash_kernel_on_update=true）。"
+          echo "=== verify release assets ==="
+          gh release view "$TAG" --repo "${{ github.repository }}" --json assets --jq '.assets[].name' | sort
+
+  release:
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && inputs.release != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.release }}
+    steps:
+      - name: Download flash artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: "flash-*"
+          merge-multiple: false
+          path: dl/
+
+      - name: Download apk packages (for OTA repo assets)
+        uses: actions/download-artifact@v4
+        with:
+          pattern: "pmos-packages-*"
+          merge-multiple: false
+          path: dl-packages/
+        continue-on-error: true
+
+      - name: Assemble release assets
+        run: |
+          set -euo pipefail
+          mkdir -p rel
+          # dtbo.img is shared, take from whichever leg exists
+          DTBO=""
+          for d in dl/flash-*; do
+            UI="${d#dl/flash-}"
+            test -f "$d/boot.img" \
+              && cp "$d/boot.img" "rel/boot-$UI.img" \
+              && echo "collected boot-$UI.img"
+            test -f "$d/rootfs.img" \
+              && cp "$d/rootfs.img" "rel/oneplus-instantnoodle-$UI.img" \
+              && echo "collected rootfs for $UI"
+            if [ -z "$DTBO" ] && [ -f "$d/dtbo.img" ]; then
+              cp "$d/dtbo.img" "rel/dtbo.img"
+              DTBO=ok
+            fi
+          done
+          test -n "$DTBO" || { echo "ERROR: no dtbo.img"; exit 1; }
+          test -f rel/boot-console.img || test -f rel/boot-phosh.img \
+            || { echo "ERROR: no boot images"; exit 1; }
+          # apk packages + pubkey for OTA (best effort; pubkey comes from flash artifact)
+          PKGDIR="$(find dl-packages -type d -name 'aarch64' | head -1 || true)"
+          if [ -n "${PKGDIR:-}" ]; then
+            cp -L "$PKGDIR"/APKINDEX.tar.gz "$PKGDIR"/*.apk rel/ 2>/dev/null || true
+          fi
+          PUBKEY="$(find dl/flash-*/pmos@local-ci.rsa.pub | head -1 || true)"
+          if [ -n "${PUBKEY:-}" ]; then
+            cp "$PUBKEY" rel/
+          fi
+          # Verify: file magic + sizes
+          echo "=== release assets ==="
+          ls -la rel/
+          file rel/*.img
+          for f in rel/*.img; do test -s "$f" || { echo "ERROR: empty $f"; exit 1; }; done
+          file rel/dtbo.img | grep -q "Device Tree Blob" || { echo "ERROR: bad dtbo"; exit 1; }
+          echo "=== sha256 ==="
+          sha256sum rel/* | tee sha256sums.txt
+
+      - name: Create GitHub Release
+        run: |
+          set -euo pipefail
+          gh release delete "$TAG" --yes --cleanup-tag >/dev/null 2>&1 || true
+          NOTES="$RUNNER_TEMP/notes.md"
+          cat > "$NOTES" <<'EOF'
+          ## Nura (postmarketOS) for OnePlus 8 (instantnoodle) — flash files
+
+          内核：主线 6.19.0（Xo666/mainline-instantnoodle @ a00235f57）
+          UI：console（headless，SSH 172.16.42.1）与 phosh（GNOME 移动界面）
+
+          ### 刷机（⚠️ 会清空 Android super 分区，先备份！）
+
+          1. 备份：`adb root && adb pull /dev/block/by-name/super super.img`
+          2. 关机，音量- + 音量+ + 电源 进入 fastboot（bootloader 需已解锁）
+          3. 刷入（选一个 UI 版本）：
+             ```sh
+             fastboot flash boot  boot-console.img    # 或 boot-phosh.img
+             fastboot flash super oneplus-instantnoodle-console.img  # 或 -phosh
+             fastboot flash dtbo  dtbo.img
+             fastboot reboot
+             ```
+
+          console 版开机后通过 USB 网络登录：172.16.42.1，用户 user 密码 147147。
+          OTA 升级：见仓库 README（自建源 pmos-edge + 官方源）。
+          EOF
+          (echo; echo '### SHA256'; tail -n +1 sha256sums.txt) >> "$NOTES"
+          gh release create "$TAG" rel/* sha256sums.txt \
+            --repo "${{ github.repository }}" \
+            --title "OnePlus 8 — Nura ${TAG} (console + phosh)" \
+            --notes-file "$NOTES"
+          echo "=== verify release assets ==="
+          gh release view "$TAG" --repo "${{ github.repository }}" --json assets --jq '.assets[].name' | sort
