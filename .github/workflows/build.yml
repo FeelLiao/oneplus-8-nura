@@ -91,8 +91,13 @@ jobs:
 
       - name: Clone pmbootstrap
         run: |
-          git clone --depth 1 \
-            https://gitlab.nura.eco/nura/pmbootstrap.git /tmp/pmbootstrap
+          # Pin pmbootstrap to the commit verified by a full local build
+          # (v3.12.1-era @ 6ef6546f; latest master drifts and broke CI before,
+          # e.g. the nura.eco remote check appearing in >=3.13.0). Bump the pin
+          # deliberately when a new pmbootstrap feature is actually needed.
+          git clone https://gitlab.nura.eco/nura/pmbootstrap.git /tmp/pmbootstrap
+          git -C /tmp/pmbootstrap checkout --detach \
+            6ef6546f9980993a1d0a7cda73497760c9cf60a0
 
       - name: Prepare pmaports with device overlay
         run: |

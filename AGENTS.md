@@ -22,9 +22,11 @@
   部分镜像 TLS 会报 TLSV1_ALERT_INTERNAL_ERROR 直接炸掉 init）。对策：预置 config（device/kernel/ui/work/aports）后
   用 `yes '' | pmbootstrap init`（不带 -y），全部吃默认值；镜像保持官方默认源（用户明确不要国内镜像）。
 - 主机依赖：kpartx 缺失会直接报错（用户已许可用 apt 装）。
-- pmaports remote 校验随 pmbootstrap 版本变（3.12.x 要 gitlab.postmarketos.org，>=3.13.0 要 gitlab.nura.eco；
-  本地 11-30 装的是 3.12.1，CI 拉最新是 3.13.0 → 本地过、CI 挂）。对策：CI 克隆用 nura.eco URL 并
-  `git remote add postmarketos <pmos-url>` 注册双 remote，任何版本都能过校验。
+- pmbootstrap 在 CI 中**固定到本地验证过的 commit** `6ef6546f9980993a1d0a7cda73497760c9cf60a0`（v3.12.1-era），
+  不随 master 漂移（3.13.0 的 nura.eco remote 校验曾把 CI 搞挂，本地 3.12.1 却正常）。升级 pin 需刻意进行，
+  升级后重新跑一遍本地构建验证再改。
+- pmaports remote 校验随 pmbootstrap 版本变（3.12.x 要 gitlab.postmarketos.org，>=3.13.0 要 gitlab.nura.eco）；
+  CI 里 pmaports 同时注册两个 remote（origin=nura.eco + postmarketos=postmarketos.org），任何版本都能过校验。
 - WSL2 内核支持 BLK_DEV_DM / BLK_DEV_LOOP，kpartx + losetup 正常。
 
 ## CI 结构（build.yml）
