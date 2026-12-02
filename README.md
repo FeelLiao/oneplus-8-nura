@@ -1,35 +1,36 @@
 # oneplus-8-nura
 
 OnePlus 8（`oneplus-instantnoodle`，高通 SM8250）**Nura**（原 postmarketOS）主线 Linux
-构建仓库。内核 **6.19.0**（[Xo666/mainline-instantnoodle](https://github.com/Xo666/mainline-instantnoodle)
-@ `a00235f57`），通过 GitHub Actions 自动构建可刷机镜像并发布到 Release。
+构建仓库。每次推送 `v*` 标签时，CI 自动拉取 [Xo666/mainline-instantnoodle](https://github.com/Xo666/mainline-instantnoodle)
+master **最新主线内核源码**构建可刷机镜像并发布到对应 Release。
 
-## 产物（Release `v1.0`）
+## 产物（每 tag 一个 Release）
 
-每次手动触发（Actions → Build → Run workflow，`ui=all`、`release=v1.0`）构建完成后，
-Release `v1.0` 会包含：
+推送 `v1.0` 这类 `v*` 标签后，Release 会包含：
 
 | 文件 | 说明 |
 | --- | --- |
-| `boot-console.img` / `boot-phosh.img` | Android bootimg（内核 + initramfs + DTB，header v2） |
-| `oneplus-instantnoodle-console.img` / `-phosh.img` | rootfs 稀疏镜像（fastboot 直接支持），console 为 headless（SSH），phosh 为 GNOME 移动界面 |
-| `dtbo.img` | DTBO 覆盖镜像（两版本通用） |
-| `pmos@local-ci.rsa.pub` + `APKINDEX.tar.gz` + `*.apk` | 设备端 OTA 用的自编译 apk |
+| `boot.img` | Android bootimg（内核 + initramfs + DTB，header v2），**两个 UI 通用** |
+| `oneplus-instantnoodle-console.img` | rootfs 稀疏镜像，headless console（SSH） |
+| `oneplus-instantnoodle-phosh.img` | rootfs 稀疏镜像，phosh（GNOME 移动界面） |
+| `dtbo.img` | DTBO 覆盖镜像，**两个 UI 通用** |
 | `sha256sums.txt` | 全部资产校验和 |
 
-同时每次构建还发布滚动 apk 仓库 Release `pmos-edge`（设备端在线升级用），
+boot.img / dtbo.img 与 UI 无关（UI 只存在于 rootfs），CI 会校验两条构建腿的内核哈希一致后才发布单一 boot/dtbo。
 Artifacts 里另有完整导出 `postmarketos-oneplus-instantnoodle-<ui>`
 （含 boot.img / dtbo.img / rootfs / initramfs / vmlinuz / dtbs / export.tar）。
 
+
 ## 触发构建
 
-- **手动**：Actions → Build → Run workflow
-  - `ui`：`all`（默认，console + phosh 两个版本）/ `console` / `phosh`
-  - `release`：Release tag，默认 `v1.0`；留空则只构建不发布
-- **自动**：push 到 `main`（README/AGENTS/workflow 变更除外；此时不发布 Release）
+- **推送 `v*` 标签**即触发（这是唯一触发方式）：
+  ```sh
+  git tag v1.0 && git push origin v1.0
+  ```
+- CI 会自动：查询上游 master 最新 commit → 解析 Makefile 得到内核版本 → 下载源码包并实时计算校验和
+  → 编译 console + phosh 两个 rootfs（boot/dtbo 只做一次的差异体现在各自产物）→ 发布到该 tag 的 Release
+- 内核全量编译约 30-50 分钟/腿；缓存命中后显著加快
 
-构建使用固定签名密钥（`ci/keys/`）+ actions cache（packages / config_abuild /
-config_apk_keys / ccache），内核全量编译约 30-50 分钟，缓存命中后显著加快。
 
 ## 刷机（fastboot）
 
@@ -68,31 +69,6 @@ fastboot flash super super-s.img
 fastboot reboot
 ```
 
-## 升级（OTA）
-
-构建成功后，CI 会把自编译包（`APKINDEX.tar.gz` + 4 个 apk + 公钥）发布到滚动 tag
-`pmos-edge`（固定 URL `releases/latest/download/`）。
-
-### 一次性配置（设备上，首次升级前）
-
-```sh
-# 1. 导入签名公钥（Release 资产里有 pmos@local-ci.rsa.pub，或从本仓库 ci/keys/ 复制）
-sudo cp pmos@local-ci.rsa.pub /etc/apk/keys/
-# 2. 添加自建仓库源（与官方源并存）
-echo "https://github.com/<你的用户名>/oneplus-8-nura/releases/latest/download/" >> /etc/apk/repositories
-# 3. 确认已启用官方源
-cat /etc/apk/repositories
-```
-
-### 日常升级（系统包 + 内核）
-
-```sh
-sudo apk update && sudo apk upgrade
-```
-
-内核包更新后 mkinitfs → boot-deploy 会自动重建 boot.img 并刷写 boot 分区
-（`deviceinfo_flash_kernel_on_update="true"`），升级完 `sudo reboot` 即可。
-若升级后无法启动，用电脑重刷对应 commit 的 `boot-*.img`。
 
 ## 项目结构
 
@@ -102,7 +78,7 @@ packages/
 ├── linux-oneplus-instantnoodle/     # 主线内核包（6.19.0，基于 op8_defconfig）
 ├── firmware-oneplus-instantnoodle/  # 固件包（adsp/slpi/cdsp/venus/a650/ath11k/qca）
 └── alsa-oneplus-instantnoodle/      # ALSA UCM2 音频配置
-ci/keys/                             # 固定签名密钥（apk 签名，OTA 信任链）
+ci/keys/                             # 固定签名密钥（apk 签名）
 .github/workflows/build.yml          # matrix（console/phosh）构建 + Release 发布
 ```
 
