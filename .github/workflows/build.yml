@@ -154,7 +154,12 @@ jobs:
       - name: Init pmbootstrap (non-interactive)
         run: |
           cd /tmp/pmbootstrap
-          yes "" | ./pmbootstrap.py -y init
+          # NO -y here: with -y every confirm() returns True, including
+          # "Change them?" / "Change mirror?", which walks init into the
+          # mirror picker whose 'best' latency test can hang forever.
+          # Without -y, empty answers take the defaults and those menus
+          # are skipped entirely (verified locally, full build OK).
+          yes "" | ./pmbootstrap.py init
 
       - name: Set UI
         run: |

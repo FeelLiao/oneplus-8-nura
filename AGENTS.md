@@ -56,6 +56,10 @@
   awk 带 `exit` 提前退出会使 >64KB 管道缓冲的上游 printf 收到 SIGPIPE 而整步失败（内核 Makefile ~70KB）。
   修复：EXTRAVERSION 解析去掉 awk exit；cache 自验证改为先捕获再 case 匹配（`grep -q` 同类隐患）。
   本地用 `set -euo pipefail` 复现条件验证通过：PKGVER=6.19.0 解析成功。
+- **CI 三次失败（main push）：init 带 `-y` 卡死在镜像选择**——`-y` 把 "Change them?"/"Change mirror?"
+  全答 True → 进入 best 延迟测试 → 某镜像无超时挂起（本地是直接 SSL 报错退出，所以本地没暴露）。
+  修复：init 去掉 `-y`，`yes ''` 空行走默认值，Change them?→n 直接跳过镜像菜单。
+  **教训：CI 里 `-y` init 是反模式，本地验证过的命令形态必须原样搬运。**
 
 ## 本地构建状态（已验证，2026-11-30）
 - 内核包 6.19.0-r0 构建成功：boot/dtbs（含 sm8250-oneplus-instantnoodle.dtb）、333 模块、kernel.release=6.19.0。
