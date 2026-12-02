@@ -42,6 +42,11 @@
 - 刷机：fastboot 刷 boot/dtbo/super。
 
 
+- **CI 首跑已验证**（main push 触发）：prepare 阶段曾因 SIGPIPE 失败——`set -o pipefail` 下，
+  awk 带 `exit` 提前退出会使 >64KB 管道缓冲的上游 printf 收到 SIGPIPE 而整步失败（内核 Makefile ~70KB）。
+  修复：EXTRAVERSION 解析去掉 awk exit；cache 自验证改为先捕获再 case 匹配（`grep -q` 同类隐患）。
+  本地用 `set -euo pipefail` 复现条件验证通过：PKGVER=6.19.0 解析成功。
+
 ## 本地构建状态（已验证，2026-11-30）
 - 内核包 6.19.0-r0 构建成功：boot/dtbs（含 sm8250-oneplus-instantnoodle.dtb）、333 模块、kernel.release=6.19.0。
 - phosh 镜像构建成功：boot.img（Android bootimg header v2，cmdline 含 pmos_boot_uuid）、
