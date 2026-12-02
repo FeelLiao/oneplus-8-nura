@@ -4,7 +4,7 @@
 - 内核源码：[Xo666/mainline-instantnoodle](https://github.com/Xo666/mainline-instantnoodle) master **最新 commit**（CI 每次实时解析，不固定版本）。参考基线：v6.19.0 @ `a00235f5718be6dda1ea112f748c25ece33ad077`（与本地克隆同 commit，已验证同源）。
 - CI runner：build 腿用 **ubuntu-24.04-arm**（公开仓库免费，4 vCPU/16G）——宿主即 aarch64，
   全部包原生编译，无 QEMU 模拟（x86_64 runner 上 systemd 这类无 cross 支持的包要 qemu-only 模拟，慢 5-10 倍）；
-  prepare/release 用 ubuntu-24.04（x86_64）。runner 版本已固定，不用 ubuntu-latest。
+  prepare/release 也用 ubuntu-24.04-arm（用户要求全 arm 统一，避免两种镜像环境差异）。runner 版本已固定，不用 ubuntu-latest。
 - 注意：arm64 宿主是 pmbootstrap 官方支持的形态，但与本地验证的 x86_64 cross 形态不同——若 CI 出问题，
   优先怀疑 runner 差异（内存/内核特性如 binfmt、DM），必要时可临时切回 ubuntu-24.04 对比。
 - 本地机器是 i5-14400（16 线程 / 7.6G RAM，WSL2）**可以本地编译内核**（-j 6，实测 29 分钟）；

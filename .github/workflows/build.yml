@@ -18,8 +18,8 @@ permissions:
 
 jobs:
   prepare:
-    # Tiny job (API queries only) - x86_64 runner, version pinned
-    runs-on: ubuntu-24.04
+    # Tiny job (API queries only)
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 5
     outputs:
       commit: ${{ steps.kernel.outputs.commit }}
@@ -301,7 +301,7 @@ jobs:
   release:
     needs: build
     if: needs.prepare.outputs.tag != ''
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
     env:
       GH_TOKEN: ${{ github.token }}
