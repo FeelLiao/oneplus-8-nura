@@ -5,6 +5,9 @@
 - CI 只负责编译内核与出镜像（GitHub runner 4 vCPU / 16G，`-j 4` 实测内核包约 29 分钟级）。
 - 本地机器是 i5-14400（16 线程 / 7.6G RAM，WSL2）**可以本地编译内核**（-j 6，实测 29 分钟）；
   但注意 /home/feel 整体只读挂载，pmbootstrap 全部数据要走 `-c/-w/-p` 指向工作区。
+- **铁律：CI/workflow 以本地成功构建实测为准编写**（依赖列表、pmbootstrap 用法、参数），参考仓库
+  （SQL0106/oneplus-8-mainline 等）只作机制参考，不照抄——照抄 qemu-user-static/binfmt-support 导致
+  runner 上 apt 报 no installation candidate 而失败（本地构建从未装过它们，pmbootstrap 自管 qemu）。
 - 用户明确要求：不要过度思考；按时汇报进展；办事要靠谱，别浪费用户时间。
 - 四条铁律：L-每步有 log；C-每步产物留档（本地+云端）；V-用真实数据验证（API/文件/magic/SHA256，绿≠通过）；R-内容可被后续复用。
 
@@ -22,7 +25,7 @@
 - WSL2 内核支持 BLK_DEV_DM / BLK_DEV_LOOP，kpartx + losetup 正常。
 
 ## CI 结构（build.yml）
-- 触发：`push tags v*` / `push main`（paths-ignore README/AGENTS/workflows）/ `workflow_dispatch` 手动。
+- 触发：`push tags v*` / `push main`（**无 paths-ignore**，任何文件改动都触发）/ `workflow_dispatch` 手动。
   **只有 tag push 发布 Release**：prepare 里用 `github.ref_type == tag` 判断，非 tag 时 tag 输出为空，
   release job `if: needs.prepare.outputs.tag != ''`。手动触发时 GITHUB_REF_NAME 是分支名，不能当 tag 用。
 - prepare job：GitHub API 查 Xo666/mainline-instantnoodle master 最新 commit + raw Makefile 解析

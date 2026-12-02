@@ -4,10 +4,6 @@ on:
   push:
     branches:
       - main
-    paths-ignore:
-      - "README.md"
-      - "AGENTS.md"
-      - ".github/workflows/**"
     tags:
       - "v*"
   workflow_dispatch:
@@ -85,11 +81,13 @@ jobs:
       - name: Install host dependencies
         run: |
           sudo apt-get update
+          # Host deps verified by a full local build (kernel+images) on WSL2:
+          # pmbootstrap manages qemu-user itself inside its chroots
+          # (it installs qemu-aarch64 into chroots and registers binfmt on demand)
           sudo apt-get install -y --no-install-recommends \
-            python3 python3-requests jq curl \
+            python3 jq curl \
             git kpartx util-linux e2fsprogs \
-            openssl tar bzip2 xz-utils \
-            qemu-user-static binfmt-support
+            openssl tar xz-utils
 
       - name: Clone pmbootstrap
         run: |

@@ -28,7 +28,7 @@ Artifacts 里另有完整导出 `postmarketos-oneplus-instantnoodle-<ui>`
 | 触发方式 | 行为 |
 | --- | --- |
 | `git tag v1.0 && git push origin v1.0` | 构建 console + phosh 并发布 Release `v1.0`（刷机包） |
-| push 到 `main` 分支（README/AGENTS/workflow 变更除外） | 只构建验证，不发 Release |
+| push 到 `main` 分支（任何文件改动） | 只构建验证，不发 Release |
 | Actions → Build flash images → Run workflow | 只构建验证，不发 Release |
 
 每次构建都会：查询上游 master 最新 commit → 解析 Makefile 得到内核版本 → 下载源码包并实时计算校验和
