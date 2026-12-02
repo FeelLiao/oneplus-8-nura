@@ -249,12 +249,14 @@ jobs:
         with:
           name: postmarketos-oneplus-instantnoodle-${{ matrix.ui }}
           path: artifacts/
+          retention-days: 7
 
       - name: Upload flash files
         uses: actions/upload-artifact@v4
         with:
           name: flash-${{ matrix.ui }}
           path: flash/
+          retention-days: 14
 
       - name: Upload build logs
         if: always()

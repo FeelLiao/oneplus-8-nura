@@ -112,3 +112,30 @@ ci/keys/                             # 固定签名密钥（apk 签名）
 - 本地也可构建：按官方文档 git/symlink 方式安装 pmbootstrap（gitlab.nura.eco/nura/pmbootstrap），
   `pmbootstrap init` 选择本设备后 `pmbootstrap install`；内核包编译约 30 分钟（i5-14400 实测 29 分钟）。
 - 固件包不含 `regulatory.db*`（与 wireless-regdb 冲突）。
+## Artifacts（非 Release 构建）
+
+push `main` 或手动触发的构建不发布 Release，但**产物都在本次运行的 Artifacts 里**下载：
+
+| Artifact | 内容 | 保留 |
+| --- | --- | --- |
+| `flash-console` / `flash-phosh` | boot.img / rootfs.img / dtbo.img（直接可刷） | 14 天 |
+| `postmarketos-oneplus-instantnoodle-<ui>` | 完整导出（boot / dtbo / rootfs / initramfs / vmlinuz / dtbs / export.tar） | 7 天 |
+| `build-logs-<ui>` | pmbootstrap 构建日志（失败排查用） | 默认 |
+
+## 参考项目
+
+本仓库站在以下项目的肩膀上，感谢：
+
+- [Xo666/mainline-instantnoodle](https://github.com/Xo666/mainline-instantnoodle) —— OnePlus 8 (instantnoodle, SM8250) 主线内核使能（DTS、驱动、`op8_defconfig`），本仓库的内核源
+- [SQL0106/oneplus-8-mainline](https://github.com/SQL0106/oneplus-8-mainline) —— 本仓库的直接前身（postmarketOS CI 构建参考、签名密钥与 CI 机制）
+- [Nura](https://nura.eco)（原 postmarketOS）—— 发行版本体
+  - [pmbootstrap](https://gitlab.postmarketos.org/postmarketOS/pmbootstrap) —— 构建工具链
+  - [pmaports](https://gitlab.postmarketos.org/postmarketOS/pmaports) —— 设备/系统包定义
+  - [pmbootstrap/Installation](https://wiki.nura.eco/wiki/Pmbootstrap/Installation) 与 [vendorkernel 文档](https://postmarketos.org/vendorkernel) —— 构建方式依据
+- [Alpine Linux](https://alpinelinux.org) —— 底层发行版
+
+## 许可
+
+本仓库（CI 工作流、APKBUILD 打包脚本）采用 [GPL-3.0](LICENSE)（与 [pmaports](https://gitlab.postmarketos.org/postmarketOS/pmaports) /
+[pmbootstrap](https://gitlab.postmarketos.org/postmarketOS/pmbootstrap) 一致）。
+仓库引用的内核源码遵循其自身的 GPL-2.0 许可，固件遵循各自的上游许可。
