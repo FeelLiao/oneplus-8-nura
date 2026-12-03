@@ -188,6 +188,16 @@ jobs:
             pmos-cache-${{ matrix.ui }}-
             pmos-cache-
 
+      - name: Fix restored cache permissions
+        # Restored cache dirs can carry ownership from previous runs' chroot
+        # users; ccache in the aarch64 buildroot then fails with
+        # "failed to create temporary file ... Permission denied". Make them
+        # world-writable so any chroot user can use them.
+        run: |
+          sudo chmod -R a+rwX "$WORK/cache_ccache_aarch64" \
+            "$WORK/cache_ccache_x86_64" "$WORK/packages" \
+            "$WORK/cache_distfiles" 2>/dev/null || true
+
       - name: Install fixed signing keys
         run: |
           mkdir -p "$WORK/config_abuild" "$WORK/config_apk_keys"
