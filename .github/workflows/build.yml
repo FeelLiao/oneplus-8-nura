@@ -296,7 +296,7 @@ jobs:
             PAD=$(( (4096 - SIZE % 4096) % 4096 ))
             if [ "$PAD" -gt 0 ]; then
               truncate -s "+$PAD" "$IMG"
-              echo "aligned $IMG by $PAD bytes"
+              echo "aligned $IMG by $PAD bytes" >&2
             fi
             LOOP=$(sudo losetup --find --show --partscan --sector-size 4096 "$IMG")
             P1="${LOOP}p1"; P2="${LOOP}p2"
