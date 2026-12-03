@@ -11,6 +11,17 @@
   （IPV6 / NF_TABLES_INET / NFT_FIB_IPV4 / NFT_FIB_IPV6 / NFT_FIB_INET 必须 =y），不匹配直接 fail。
 - 旧 rootfs（v1.0/v1.1，IPv6 是模块）配新内建内核时，`/etc/modules`（alpine-baselayout-data 静态文件）
   里的 `ipv6` 会因旧 modules.builtin 没记录而 modprobe 失败一次（只脏日志）；刷一次配套 rootfs 即恢复。
+- **`CONFIG_USB_RTL8152=y`：r8152 USB 以太网驱动内建，不进 rootfs 模块**（2026-12-03 起）。
+  `drivers/net/usb/Makefile` 是 `obj-$(CONFIG_USB_RTL8152) += r8152.o` → `=y` 即 obj-y，
+  链接进 vmlinux → Image.gz → **boot.img**；只有 `=m` 才会以 r8152.ko 形式装进 rootfs。
+  Kconfig 依赖已逐项核对（v6.19.0 源码）：`USB_RTL8152` 本身无 `depends on`（只在
+  `USB_NET_DRIVERS` 菜单内，具备 `depends on USB && NET`），且 `select MII/PHYLIB/CRC32/
+  CRYPTO_LIB_SHA256`。原配置里唯一低于 y 的是 `CONFIG_MII=m`，已显式改 `CONFIG_MII=y`
+  （其余三方本来就是 y；显式写死是为了不依赖 select 的隐式抬升，避免以后被选符号新增依赖
+  时变成 unmet direct dependency）。CI 的 boot.img IKCONFIG 断言已加入
+  `USB_RTL8152/MII/PHYLIB/CRYPTO_LIB_SHA256`，实际内核若不是 `=y` 直接 fail。
+  手机侧 USB 主机栈本来就是内建（`USB=y`、`DWC3=y`、`DWC3_QCOM=y`、`XHCI=y`），
+  插 RTL8152/8153 网卡无需任何模块。
 - CI runner：build 腿用 **ubuntu-24.04-arm**（公开仓库免费，4 vCPU/16G）——宿主即 aarch64，
   全部包原生编译，无 QEMU 模拟（x86_64 runner 上 systemd 这类无 cross 支持的包要 qemu-only 模拟，慢 5-10 倍）；
   prepare/release 也用 ubuntu-24.04-arm（用户要求全 arm 统一，避免两种镜像环境差异）。runner 版本已固定，不用 ubuntu-latest。

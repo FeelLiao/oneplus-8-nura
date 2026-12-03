@@ -284,9 +284,19 @@ jobs:
         # Kconfig. Real case: CONFIG_NFT_FIB_INET=y became =m because
         # CONFIG_IPV6=m caps every tristate inside the IPv6 netfilter menu at
         # m (NFT_FIB_IPV6 -> m, and NFT_FIB_INET depends on NFT_FIB_IPV6).
+        # Second case: CONFIG_USB_RTL8152=y only stays a built-in driver if
+        # everything it selects/wants is =y too - MII, PHYLIB, CRC32,
+        # CRYPTO_LIB_SHA256. MII was =m; Kconfig silently promotes a selected
+        # symbol to y, but relying on that is fragile (any future dependency on
+        # the selected symbol turns it into an unmet-direct-dependency warning
+        # and a broken link). Everything is spelled out =y in the package
+        # config, and this step proves the =y that actually reached boot.img:
+        # =y means r8152.o is linked into vmlinux (obj-y), not shipped as a
+        # rootfs module the boot.img cannot rely on.
         # The build stays green while the shipped kernel lacks the feature
-        # (podman/netavark bridge networking). Verify the config that actually
-        # landed in the boot.img kernel - not the source config - and fail.
+        # (podman/netavark bridge networking, USB Ethernet dongles). Verify the
+        # config that actually landed in the boot.img kernel - not the source
+        # config - and fail.
         run: |
           set -euo pipefail
           python3 - <<'PYEOF'
@@ -301,6 +311,11 @@ jobs:
               "CONFIG_NFT_FIB_IPV4": "y",
               "CONFIG_NFT_FIB_IPV6": "y",
               "CONFIG_NFT_FIB_INET": "y",
+              # r8152 USB Ethernet, built into boot.img (not a module)
+              "CONFIG_USB_RTL8152": "y",
+              "CONFIG_MII": "y",
+              "CONFIG_PHYLIB": "y",
+              "CONFIG_CRYPTO_LIB_SHA256": "y",
           }
 
           d = open("flash/boot.img", "rb").read()
