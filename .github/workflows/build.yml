@@ -290,6 +290,14 @@ jobs:
           FIXED_ROOT="a707c561-2e3c-404f-b76a-de79f7df9f7e"
           fix_img() {
             IMG="$1"
+            # losetup --sector-size 4096 rejects files whose size is not a
+            # multiple of the sector size - pad the image to a 4096 boundary
+            SIZE=$(stat -c%s "$IMG")
+            PAD=$(( (4096 - SIZE % 4096) % 4096 ))
+            if [ "$PAD" -gt 0 ]; then
+              truncate -s "+$PAD" "$IMG"
+              echo "aligned $IMG by $PAD bytes"
+            fi
             LOOP=$(sudo losetup --find --show --partscan --sector-size 4096 "$IMG")
             P1="${LOOP}p1"; P2="${LOOP}p2"
             CUR_BOOT=$(sudo blkid -s UUID -o value "$P1")
