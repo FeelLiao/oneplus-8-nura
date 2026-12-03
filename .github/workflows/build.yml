@@ -399,6 +399,16 @@ jobs:
           phosh 版开屏即 GNOME 移动界面，用户 user 密码 147147。
           EOF
           sed -i "s/__KVER__/$KVER/; s/__KCOMMIT__/$KCOMMIT/" "$NOTES"
+          sed -i "s/__KVER__/$KVER/; s/__KCOMMIT__/$KCOMMIT/" "$NOTES"
+          # Changelog: list commits since the previous tag (auto-generated)
+          PREV="$(gh api "repos/${{ github.repository }}/tags" --jq '[.[].name][]' 2>/dev/null | grep -vx "$TAG" | head -1 || true)"
+          if [ -n "${PREV:-}" ]; then
+            CHANGELOG="$(gh api "repos/${{ github.repository }}/compare/$PREV...$TAG" \
+              --jq '.commits[] | "- " + (.commit.message | split("\n")[0]) + " (@" + (.author.login // "unknown") + ")"' 2>/dev/null || true)"
+            if [ -n "${CHANGELOG:-}" ]; then
+              printf '\n### 更新内容\n%s\n' "$CHANGELOG" >> "$NOTES"
+            fi
+          fi
           (echo; echo '### SHA256'; tail -n +1 sha256sums.txt) >> "$NOTES"
           gh release create "$TAG" rel/* sha256sums.txt \
             --repo "${{ github.repository }}" \
