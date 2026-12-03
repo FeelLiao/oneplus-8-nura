@@ -357,6 +357,7 @@ jobs:
           import os
           import re
           import subprocess
+          import time
 
           BOOTIMG = os.environ["BOOTIMG"]
           ROOTFS = os.environ["ROOTFS"]
@@ -388,9 +389,49 @@ jobs:
           pad = (4096 - size % 4096) % 4096
           if pad:
               os.truncate(RAW, size + pad)
-          loop = run("sudo", "losetup", "--find", "--show", "--partscan",
-                     "--sector-size", "4096", RAW, capture=True)
-          p1, p2 = loop + "p1", loop + "p2"
+          print(f"rootfs raw: {size} bytes (padded +{pad})", flush=True)
+
+          # Attach and let the kernel parse the table. The sysfs entry is
+          # created synchronously by the partition scan, unlike /dev nodes
+          # (udev is asynchronous). Retry with 512-byte sectors as a fallback.
+          def attach(sector_size):
+              loop = run("sudo", "losetup", "--find", "--show", "--partscan",
+                         "--sector-size", str(sector_size), RAW, capture=True)
+              base = os.path.basename(loop)
+              for _ in range(25):
+                  if os.path.exists(f"/sys/class/block/{base}p1"):
+                      return loop
+                  time.sleep(0.1)
+              run("sudo", "losetup", "-d", loop)
+              return None
+
+          loop = attach(4096) or attach(512)
+          assert loop, (f"kernel did not parse a partition table from {RAW} "
+                        f"({size} bytes, size%4096={size % 4096})")
+          base = os.path.basename(loop)
+          p1, p2 = f"/dev/{base}p1", f"/dev/{base}p2"
+
+          # /dev/loopXpN is created by udev asynchronously; checking right
+          # after losetup is racy (two v1.3 runs: one leg each failed with
+          # "has no p1/p2"). Wait for udev, then mknod from sysfs major:minor
+          # so the step does not depend on udev at all.
+          subprocess.run(["sudo", "udevadm", "settle", "--timeout=10"],
+                         check=False, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL)
+          for _ in range(100):
+              if os.path.exists(p1) and os.path.exists(p2):
+                  break
+              time.sleep(0.1)
+          else:
+              def node(part):
+                  mm = open(f"/sys/class/block/{base}{part}/dev").read().strip()
+                  major, minor = mm.split(":")
+                  path = f"/dev/pmos-{part}"
+                  run("sudo", "rm", "-f", path)
+                  run("sudo", "mknod", path, "b", major, minor)
+                  return path
+              p1, p2 = node("p1"), node("p2")
+              print(f"udev nodes missing; mknod fallback: {p1} {p2}", flush=True)
           assert os.path.exists(p1) and os.path.exists(p2), \
               f"partscan failed: {loop} has no p1/p2"
 
@@ -419,6 +460,8 @@ jobs:
                          stdout=subprocess.DEVNULL)
           run("sudo", "umount", "/mnt/rootfs-fix")
           run("sudo", "losetup", "-d", loop)
+          subprocess.run(["sudo", "rm", "-f", "/dev/pmos-p1", "/dev/pmos-p2"],
+                         check=False)
           # Back to sparse so the artifact/release stays small.
           run("img2simg", RAW, ROOTFS)
           os.remove(RAW)

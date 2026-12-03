@@ -97,6 +97,11 @@
     完成后从磁盘重读头部复核 + 统计变更字节数（实测 59 字节，全部落在 cmdline 区）。
   - bootimg v0 头部布局：8 magic + 10×u32 + 16 name → cmdline 在**偏移 64**，512 字节，\0 结尾。
     等长替换时头部 size/offset 字段全部不用动，无需 mkbootimg 重新打包。
+  - **udev 竞态（2026-12-03 v1.3 首跑暴露）**：`losetup --partscan` 后立刻 `os.path.exists(/dev/loopXp1)`
+    是竞态——两个 run 各随机挂一条腿（console/phosh 轮换），`/dev` 节点由 udev 异步创建。
+    修复：以 `/sys/class/block/loopXp1`（内核分区扫描同步生成）判断 attach 成功，`udevadm settle`
+    后再等，仍无节点则从 sysfs 的 major:minor 直接 `mknod /dev/pmos-pN`（完全不依赖 udev）；
+    attach 先试 4096、失败再试 512 扇区，并打印 raw 大小与 pad。
 
 ## 本地构建状态（已验证，2026-11-30）
 - 内核包 6.19.0-r0 构建成功：boot/dtbs（含 sm8250-oneplus-instantnoodle.dtb）、333 模块、kernel.release=6.19.0。
