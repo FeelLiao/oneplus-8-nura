@@ -2,6 +2,15 @@
 
 ## 硬性约束
 - 内核源码：[Xo666/mainline-instantnoodle](https://github.com/Xo666/mainline-instantnoodle) master **最新 commit**（CI 每次实时解析，不固定版本）。参考基线：v6.19.0 @ `a00235f5718be6dda1ea112f748c25ece33ad077`（与本地克隆同 commit，已验证同源）。
+- **内核 config 会被 Kconfig 静默改写（2026-12-03 实测确认）**：`CONFIG_IPV6=m` 把
+  `net/ipv6/netfilter/Kconfig` 整个菜单（`depends on INET && IPV6 && NETFILTER`）的 tristate
+  上限压到 m → `NFT_FIB_IPV6` 只能 m → 依赖它的 `NFT_FIB_INET` 也只能 m。源文件写 `=y`
+  会被无提示改成 `=m`（构建日志里 prompt 是 `[M/n/?] m`，只有 M/n、没有 y）。
+  方案 A（2026-12-03 起）：`CONFIG_IPV6=y` + `NFT_FIB_IPV6=y` + `NFT_FIB_INET=y` 才是真内建，
+  之后只刷 boot.img 即可（旧 rootfs 也不缺模块）。CI 在 export 后加了 boot.img IKCONFIG 断言
+  （IPV6 / NF_TABLES_INET / NFT_FIB_IPV4 / NFT_FIB_IPV6 / NFT_FIB_INET 必须 =y），不匹配直接 fail。
+- 旧 rootfs（v1.0/v1.1，IPv6 是模块）配新内建内核时，`/etc/modules`（alpine-baselayout-data 静态文件）
+  里的 `ipv6` 会因旧 modules.builtin 没记录而 modprobe 失败一次（只脏日志）；刷一次配套 rootfs 即恢复。
 - CI runner：build 腿用 **ubuntu-24.04-arm**（公开仓库免费，4 vCPU/16G）——宿主即 aarch64，
   全部包原生编译，无 QEMU 模拟（x86_64 runner 上 systemd 这类无 cross 支持的包要 qemu-only 模拟，慢 5-10 倍）；
   prepare/release 也用 ubuntu-24.04-arm（用户要求全 arm 统一，避免两种镜像环境差异）。runner 版本已固定，不用 ubuntu-latest。

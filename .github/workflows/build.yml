@@ -279,6 +279,54 @@ jobs:
           done
           echo "FLASH EXPORT VERIFIED OK"
 
+      - name: Assert kernel config (Kconfig silently rewrites requests)
+        # A symbol set to =y in the package config can be silently demoted by
+        # Kconfig. Real case: CONFIG_NFT_FIB_INET=y became =m because
+        # CONFIG_IPV6=m caps every tristate inside the IPv6 netfilter menu at
+        # m (NFT_FIB_IPV6 -> m, and NFT_FIB_INET depends on NFT_FIB_IPV6).
+        # The build stays green while the shipped kernel lacks the feature
+        # (podman/netavark bridge networking). Verify the config that actually
+        # landed in the boot.img kernel - not the source config - and fail.
+        run: |
+          set -euo pipefail
+          python3 - <<'PYEOF'
+          import gzip
+          import struct
+          import sys
+
+          # symbol -> required value in the built kernel
+          REQUIRED = {
+              "CONFIG_IPV6": "y",
+              "CONFIG_NF_TABLES_INET": "y",
+              "CONFIG_NFT_FIB_IPV4": "y",
+              "CONFIG_NFT_FIB_IPV6": "y",
+              "CONFIG_NFT_FIB_INET": "y",
+          }
+
+          d = open("flash/boot.img", "rb").read()
+          assert d[:8] == b"ANDROID!", "flash/boot.img is not an Android bootimg"
+          ksize = struct.unpack("<I", d[8:12])[0]
+          psize = struct.unpack("<I", d[36:40])[0]
+          kernel = d[psize:psize + ksize]
+          # pmbootstrap ships Image.gz for arm64; accept a plain Image too
+          if kernel[:2] == b"\x1f\x8b":
+              kernel = gzip.decompress(kernel)
+          start = kernel.find(b"IKCFG_ST")
+          assert start >= 0, "IKCONFIG blob not found in the kernel image"
+          end = kernel.find(b"IKCFG_ED", start)
+          assert end > start, "IKCFG_ED marker not found"
+          cfg = gzip.decompress(kernel[start + 8:end]).decode()
+          got = dict(l.split("=", 1) for l in cfg.splitlines()
+                     if "=" in l and not l.startswith("#"))
+          bad = [k for k, v in REQUIRED.items() if got.get(k) != v]
+          if bad:
+              for k, v in REQUIRED.items():
+                  print(f"  {k}: required {v}, kernel has {got.get(k, 'n')}")
+              sys.exit("ERROR: kernel config does not match the package config")
+          print("kernel config OK:",
+                ", ".join(f"{k}={v}" for k, v in REQUIRED.items()))
+          PYEOF
+
       - name: Pin fixed partition UUIDs (boot.img and rootfs pairing)
         # CI images get random fs UUIDs per build, so a boot.img from one
         # build cannot find a rootfs flashed from another build. Pin both
