@@ -312,8 +312,9 @@ jobs:
             echo "$CUR_BOOT $CUR_ROOT"
           }
           # console leg first: its random UUIDs are embedded in flash/boot.img
-          read CUR_BOOT CUR_ROOT < <(fix_img flash/oneplus-instantnoodle-console.img)
-          fix_img flash/oneplus-instantnoodle-phosh.img >/dev/null
+          # this leg was built with random UUIDs that are embedded in flash/boot.img;
+          # pin the files THIS leg produced (matrix-aware: no cross-leg references)
+          read CUR_BOOT CUR_ROOT < <(fix_img "flash/oneplus-instantnoodle-$UI.img")
           # patch boot.img cmdline with same-length UUID replacement
           export BOOTIMG=flash/boot.img CUR_BOOT CUR_ROOT FIXED_BOOT FIXED_ROOT
           python3 - <<'PYEOF'
