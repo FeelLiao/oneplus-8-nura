@@ -73,6 +73,21 @@
   全答 True → 进入 best 延迟测试 → 某镜像无超时挂起（本地是直接 SSL 报错退出，所以本地没暴露）。
   修复：init 去掉 `-y`，`yes ''` 空行走默认值，Change them?→n 直接跳过镜像菜单。
   **教训：CI 里 `-y` init 是反模式，本地验证过的命令形态必须原样搬运。**
+- **UUID 钉扎步骤已重写并本地端到端验证（2026-12-03，真实 pmos-export 产物跑通 2 遍）**：
+  - 旧 fix_img 方案三个坑：① pmbootstrap 导出的 rootfs 是 **Android sparse 镜像**（字节 0 魔数
+    `3a ff 26 ed` = 0xED26FF3A），losetup --partscan 穿不透 sparse 容器看不到 GPT 分区 → p1/p2 不存在；
+    ② tune2fs 会往 **stdout** 打版本横幅（实测 `tune2fs 1.47.2 (1-Jan-2025)`），污染
+    `read CUR_BOOT CUR_ROOT < <(fix_img ...)` 解析（8d58486 只修了 aligned echo，没修这个）；
+    ③ 旧 python `d.replace` 不做存在性断言，替换失败静默 no-op，`strings | grep` 只证明有 UUID 存在
+    而非钉扎成功——**绿 ≠ 通过的典型案例**。
+  - 新方案（已写入 build.yml，host deps 增加 android-sdk-libsparse-utils）：单个 python 脚本完成——
+    CUR UUID 直接从 bootimg v0 头部 cmdline（偏移 64）解析（无需 losetup）；rootfs 先 simg2img 转 raw
+    再 losetup --sector-size 4096 --partscan，blkid 读回值与 cmdline **交叉校验一致**；tune2fs 钉到
+    6b570899…/a707c561…；fstab 用 sudo tee 改写（CI 非 root 直接 open('w') 不可靠）；img2simg 转回
+    sparse（产物保持小体积）；boot.img cmdline 等长（36 字符）原地替换，**每处替换断言恰好出现 1 次**，
+    完成后从磁盘重读头部复核 + 统计变更字节数（实测 59 字节，全部落在 cmdline 区）。
+  - bootimg v0 头部布局：8 magic + 10×u32 + 16 name → cmdline 在**偏移 64**，512 字节，\0 结尾。
+    等长替换时头部 size/offset 字段全部不用动，无需 mkbootimg 重新打包。
 
 ## 本地构建状态（已验证，2026-11-30）
 - 内核包 6.19.0-r0 构建成功：boot/dtbs（含 sm8250-oneplus-instantnoodle.dtb）、333 模块、kernel.release=6.19.0。

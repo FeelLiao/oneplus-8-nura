@@ -95,6 +95,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             python3 jq curl \
             git kpartx util-linux e2fsprogs \
+            android-sdk-libsparse-utils \
             openssl tar xz-utils
 
       - name: Clone pmbootstrap
@@ -281,53 +282,122 @@ jobs:
       - name: Pin fixed partition UUIDs (boot.img and rootfs pairing)
         # CI images get random fs UUIDs per build, so a boot.img from one
         # build cannot find a rootfs flashed from another build. Pin both
-        # UUIDs (boot + root) to the device current values so boot.img and
-        # rootfs are always interchangeable, and a kernel-only upgrade
-        # equals flashing boot.img alone.
+        # UUIDs (boot + root) to fixed values so boot.img and rootfs are
+        # always interchangeable, and a kernel-only upgrade equals
+        # flashing boot.img alone.
+        # Verified END-TO-END locally (2026-12-03) on the real
+        # pmos-export artifacts (2 full runs):
+        # - pmbootstrap export emits an ANDROID SPARSE rootfs (magic
+        #   0xED26FF3A at byte 0); losetup --partscan cannot see the GPT
+        #   through the sparse container, so decode to raw first
+        #   (simg2img) and re-sparsify afterwards (img2simg).
+        # - tune2fs prints its version banner to STDOUT, which corrupted
+        #   the old `read CUR_BOOT CUR_ROOT < <(fix_img ...)` parsing.
+        #   All logic now lives in one python script; helper stdout is
+        #   never parsed except captured losetup/blkid output.
+        # - CUR UUIDs are read from the bootimg v0 header cmdline
+        #   (offset 64, no losetup needed) and cross-checked against
+        #   blkid on the raw partitions; every replacement asserts
+        #   exactly-once; the header is re-read from disk to verify.
         run: |
           set -euo pipefail
-          FIXED_BOOT="6b570899-4dc7-4a15-81fe-165f5d5bd05b"
-          FIXED_ROOT="a707c561-2e3c-404f-b76a-de79f7df9f7e"
-          fix_img() {
-            IMG="$1"
-            # losetup --sector-size 4096 rejects files whose size is not a
-            # multiple of the sector size - pad the image to a 4096 boundary
-            SIZE=$(stat -c%s "$IMG")
-            PAD=$(( (4096 - SIZE % 4096) % 4096 ))
-            if [ "$PAD" -gt 0 ]; then
-              truncate -s "+$PAD" "$IMG"
-              echo "aligned $IMG by $PAD bytes" >&2
-            fi
-            LOOP=$(sudo losetup --find --show --partscan --sector-size 4096 "$IMG")
-            P1="${LOOP}p1"; P2="${LOOP}p2"
-            CUR_BOOT=$(sudo blkid -s UUID -o value "$P1")
-            CUR_ROOT=$(sudo blkid -s UUID -o value "$P2")
-            sudo tune2fs -U "$FIXED_BOOT" "$P1"
-            sudo tune2fs -U "$FIXED_ROOT" "$P2"
-            sudo mkdir -p /mnt/rootfs-fix
-            sudo mount "$P2" /mnt/rootfs-fix
-            sudo sed -i "s/$CUR_BOOT/$FIXED_BOOT/; s/$CUR_ROOT/$FIXED_ROOT/" /mnt/rootfs-fix/etc/fstab
-            sudo umount /mnt/rootfs-fix
-            sudo losetup -d "$LOOP"
-            echo "$CUR_BOOT $CUR_ROOT"
-          }
-          # console leg first: its random UUIDs are embedded in flash/boot.img
-          # this leg was built with random UUIDs that are embedded in flash/boot.img;
-          # pin the files THIS leg produced (matrix-aware: no cross-leg references)
-          read CUR_BOOT CUR_ROOT < <(fix_img "flash/oneplus-instantnoodle-$UI.img")
-          # patch boot.img cmdline with same-length UUID replacement
-          export BOOTIMG=flash/boot.img CUR_BOOT CUR_ROOT FIXED_BOOT FIXED_ROOT
+          export BOOTIMG="flash/boot.img"
+          export ROOTFS="flash/oneplus-instantnoodle-$UI.img"
+          export FIXED_BOOT="6b570899-4dc7-4a15-81fe-165f5d5bd05b"
+          export FIXED_ROOT="a707c561-2e3c-404f-b76a-de79f7df9f7e"
           python3 - <<'PYEOF'
           import os
-          path = os.environ["BOOTIMG"]
-          cb, cr, fb, fr = (os.environ[k] for k in ("CUR_BOOT", "CUR_ROOT", "FIXED_BOOT", "FIXED_ROOT"))
-          d = open(path, "rb").read()
-          d = d.replace(("pmos_boot_uuid=" + cb).encode(), ("pmos_boot_uuid=" + fb).encode())
-          d = d.replace(("pmos_root_uuid=" + cr).encode(), ("pmos_root_uuid=" + fr).encode())
-          open(path, "wb").write(d)
-          print("boot.img cmdline UUIDs pinned")
+          import re
+          import subprocess
+
+          BOOTIMG = os.environ["BOOTIMG"]
+          ROOTFS = os.environ["ROOTFS"]
+          FB = os.environ["FIXED_BOOT"]
+          FR = os.environ["FIXED_ROOT"]
+
+          UUID_RE = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+
+          def run(*cmd, capture=False):
+              r = subprocess.run(cmd, check=True, text=True, capture_output=capture)
+              return r.stdout.strip() if capture else None
+
+          # ---- 1) CUR UUIDs from the bootimg v0 header cmdline (offset 64).
+          # No losetup/blkid involved - the locally verified method.
+          d = open(BOOTIMG, "rb").read()
+          assert d[:8] == b"ANDROID!", "boot.img is not an Android bootimg"
+          cmdline = d[64:64 + 512].split(b"\x00")[0].decode()
+          cur = dict(re.findall(r"(pmos_(?:boot|root)_uuid)=(" + UUID_RE + r")", cmdline))
+          assert set(cur) == {"pmos_boot_uuid", "pmos_root_uuid"}, cur
+          CB, CR = cur["pmos_boot_uuid"], cur["pmos_root_uuid"]
+          print(f"boot.img cmdline: boot={CB} root={CR}", flush=True)
+
+          # ---- 2) Pin the rootfs partition UUIDs to the fixed values.
+          # ANDROID SPARSE -> raw first: losetup --partscan cannot see
+          # the GPT through the sparse container (verified locally).
+          RAW = "rootfs-raw.img"
+          run("simg2img", ROOTFS, RAW)
+          size = os.path.getsize(RAW)
+          pad = (4096 - size % 4096) % 4096
+          if pad:
+              os.truncate(RAW, size + pad)
+          loop = run("sudo", "losetup", "--find", "--show", "--partscan",
+                     "--sector-size", "4096", RAW, capture=True)
+          p1, p2 = loop + "p1", loop + "p2"
+          assert os.path.exists(p1) and os.path.exists(p2), \
+              f"partscan failed: {loop} has no p1/p2"
+
+          def uuid_of(dev):
+              out = run("sudo", "blkid", "-s", "UUID", "-o", "value", dev, capture=True)
+              assert re.fullmatch(UUID_RE, out), f"blkid {dev} -> '{out}'"
+              return out
+
+          b1, r2 = uuid_of(p1), uuid_of(p2)
+          assert (b1, r2) == (CB, CR), \
+              f"blkid says ({b1},{r2}) but cmdline says ({CB},{CR})"
+          print(f"rootfs partitions (raw): p1={b1} p2={r2} - match boot.img cmdline", flush=True)
+
+          # tune2fs prints a version banner to stdout; harmless here
+          # (nothing parses helper stdout by construction).
+          run("sudo", "tune2fs", "-U", FB, p1)
+          run("sudo", "tune2fs", "-U", FR, p2)
+          run("sudo", "mkdir", "-p", "/mnt/rootfs-fix")
+          run("sudo", "mount", p2, "/mnt/rootfs-fix")
+          fstab = "/mnt/rootfs-fix/etc/fstab"
+          s = open(fstab).read()
+          assert CB in s and CR in s, "fstab does not contain the current UUIDs"
+          news = s.replace(CB, FB).replace(CR, FR)
+          # root-owned file on CI -> write through sudo tee
+          subprocess.run(["sudo", "tee", fstab], input=news, text=True, check=True,
+                         stdout=subprocess.DEVNULL)
+          run("sudo", "umount", "/mnt/rootfs-fix")
+          run("sudo", "losetup", "-d", loop)
+          # Back to sparse so the artifact/release stays small.
+          run("img2simg", RAW, ROOTFS)
+          os.remove(RAW)
+          print(f"rootfs pinned: boot {CB} -> {FB}, root {CR} -> {FR}", flush=True)
+
+          # ---- 3) Patch boot.img cmdline CUR -> FIXED (same-length, 36 chars).
+          orig = bytes(d)
+          for key, cu, fx in (("pmos_boot_uuid", CB, FB), ("pmos_root_uuid", CR, FR)):
+              old = (f"{key}={cu}").encode()
+              new = (f"{key}={fx}").encode()
+              n = d.count(old)
+              assert n == 1, f"{old.decode()} found {n}x in boot.img (expected 1)"
+              d = d.replace(old, new)
+          open(BOOTIMG, "wb").write(d)
+
+          # ---- 4) Verify: re-read the header from disk, count changed bytes.
+          d2 = open(BOOTIMG, "rb").read()
+          assert len(orig) == len(d2), "boot.img size changed"
+          c2 = d2[64:64 + 512].split(b"\x00")[0].decode()
+          got = dict(re.findall(r"(pmos_(?:boot|root)_uuid)=(" + UUID_RE + r")", c2))
+          assert got.get("pmos_boot_uuid") == FB and got.get("pmos_root_uuid") == FR, got
+          diff = sum(1 for a, b in zip(orig, d2) if a != b)
+          assert diff <= 72, f"unexpected byte changes in boot.img: {diff}"
+          print(f"boot.img pinned: {got} ({diff} bytes changed)", flush=True)
+          print("PIN UUIDS OK", flush=True)
           PYEOF
-          strings flash/boot.img | grep -m1 pmos_boot_uuid
+          file "$BOOTIMG" "$ROOTFS"
       - name: Upload flash files
         uses: actions/upload-artifact@v4
         with:
