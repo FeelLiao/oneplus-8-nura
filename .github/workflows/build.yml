@@ -278,6 +278,47 @@ jobs:
           done
           echo "FLASH EXPORT VERIFIED OK"
 
+      - name: Pin fixed partition UUIDs (boot.img and rootfs pairing)
+        # CI images get random fs UUIDs per build, so a boot.img from one
+        # build cannot find a rootfs flashed from another build. Pin both
+        # UUIDs (boot + root) to the device current values so boot.img and
+        # rootfs are always interchangeable, and a kernel-only upgrade
+        # equals flashing boot.img alone.
+        run: |
+          set -euo pipefail
+          FIXED_BOOT="6b570899-4dc7-4a15-81fe-165f5d5bd05b"
+          FIXED_ROOT="a707c561-2e3c-404f-b76a-de79f7df9f7e"
+          fix_img() {
+            IMG="$1"
+            LOOP=$(sudo losetup --find --show --partscan --sector-size 4096 "$IMG")
+            P1="${LOOP}p1"; P2="${LOOP}p2"
+            CUR_BOOT=$(sudo blkid -s UUID -o value "$P1")
+            CUR_ROOT=$(sudo blkid -s UUID -o value "$P2")
+            sudo tune2fs -U "$FIXED_BOOT" "$P1"
+            sudo tune2fs -U "$FIXED_ROOT" "$P2"
+            sudo mkdir -p /mnt/rootfs-fix
+            sudo mount "$P2" /mnt/rootfs-fix
+            sudo sed -i "s/$CUR_BOOT/$FIXED_BOOT/; s/$CUR_ROOT/$FIXED_ROOT/" /mnt/rootfs-fix/etc/fstab
+            sudo umount /mnt/rootfs-fix
+            sudo losetup -d "$LOOP"
+            echo "$CUR_BOOT $CUR_ROOT"
+          }
+          # console leg first: its random UUIDs are embedded in flash/boot.img
+          read CUR_BOOT CUR_ROOT < <(fix_img flash/oneplus-instantnoodle-console.img)
+          fix_img flash/oneplus-instantnoodle-phosh.img >/dev/null
+          # patch boot.img cmdline with same-length UUID replacement
+          export BOOTIMG=flash/boot.img CUR_BOOT CUR_ROOT FIXED_BOOT FIXED_ROOT
+          python3 - <<'PYEOF'
+          import os
+          path = os.environ["BOOTIMG"]
+          cb, cr, fb, fr = (os.environ[k] for k in ("CUR_BOOT", "CUR_ROOT", "FIXED_BOOT", "FIXED_ROOT"))
+          d = open(path, "rb").read()
+          d = d.replace(("pmos_boot_uuid=" + cb).encode(), ("pmos_boot_uuid=" + fb).encode())
+          d = d.replace(("pmos_root_uuid=" + cr).encode(), ("pmos_root_uuid=" + fr).encode())
+          open(path, "wb").write(d)
+          print("boot.img cmdline UUIDs pinned")
+          PYEOF
+          strings flash/boot.img | grep -m1 pmos_boot_uuid
       - name: Upload flash files
         uses: actions/upload-artifact@v4
         with:
