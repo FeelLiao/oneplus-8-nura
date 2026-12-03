@@ -7,7 +7,7 @@ maintainer="SQL0106 <liuqiansheng090106@gmail.com>"
 _flavor="oneplus-instantnoodle"
 pkgname=linux-$_flavor
 pkgver=6.19.0
-pkgrel=0
+pkgrel=1
 pkgdesc="Mainline kernel for OnePlus 8 (instantnoodle)"
 arch="aarch64"
 _carch="arm64"
@@ -74,5 +74,5 @@ package() {
 
 sha512sums="
 6ac0d9a827f00f69dbe07700b0b3fbcf3ee2f287d8016671d17e10aa572841121a5c6268f93adb74ce1f036ff834146e95b03a42e01ec3136f873e098aa66651  linux-oneplus-instantnoodle-6.19.0.tar.gz
-9dea0b9f430f53c023afa9381346da18ba7cad9d6f7250cab9d28379ffbfdd2bebf2d0fbb06b0e62777af584c1ee6c6e13857f9aff9f092ab459eff07f771513  config-oneplus-instantnoodle.aarch64
+44826c1660bf9a7688784fe5f5346b668492696f5f04e38c597488b3da6e18474a9c4c241b91cdc58def0a72dbf3c72b9bd829b09c1305052e10f55467d6f45d  config-oneplus-instantnoodle.aarch64
 "
