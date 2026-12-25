@@ -521,7 +521,8 @@ jobs:
           if-no-files-found: ignore
 
   release:
-    needs: build
+    # prepare must be listed too: needs.prepare.outputs.* is empty otherwise
+    needs: [prepare, build]
     # Only the ref type decides - do NOT depend on prepare outputs (they can
     # be empty when a run mixes workflow versions, and a release must never
     # depend on that).
