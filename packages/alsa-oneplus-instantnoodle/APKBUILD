@@ -3,15 +3,15 @@
 maintainer="SQL0106 <liuqiansheng090106@gmail.com>"
 pkgname=alsa-oneplus-instantnoodle
 pkgver=0.1
-pkgrel=0
+pkgrel=1
 pkgdesc="ALSA UCM2 configs for OnePlus 8 (instantnoodle)"
 url="https://github.com/Xo666/linux-oneplus-instantnoodle"
 arch="noarch"
 license="MIT"
 options="!check !archcheck"
-depends="alsa-lib"
+depends="alsa-lib alsa-ucm-conf"
 
-_commit="9e645da0ce76ccb7594d5b2da6fb43fe374b6897"
+_commit="295d13567d02435e5dc6294c23d59200cc94a262"
 _repo="linux-oneplus-instantnoodle-$_commit"
 source="$_repo.tar.gz::https://github.com/Xo666/linux-oneplus-instantnoodle/archive/$_commit/$_repo.tar.gz"
 builddir="$srcdir/$_repo"
@@ -19,8 +19,13 @@ builddir="$srcdir/$_repo"
 package() {
 	mkdir -p "$pkgdir/usr/share/alsa/ucm2/OnePlus"
 	cp -a "$builddir/alsa-oneplus-instantnoodle/usr/share/alsa/ucm2/OnePlus/." "$pkgdir/usr/share/alsa/ucm2/OnePlus/"
+
+	# alsa-lib looks the card up as conf.d/<driver>/<long name>.conf
+	mkdir -p "$pkgdir/usr/share/alsa/ucm2/conf.d/sm8250"
+	ln -s ../../OnePlus/OnePlus8.conf \
+		"$pkgdir/usr/share/alsa/ucm2/conf.d/sm8250/OnePlus8.conf"
 }
 
 sha512sums="
-8616aedad38a23f38ddb1ead7d56e252f66707930f93ea93563f4eaaba02a52f1d798a30d2c4ca29ed375d71322e5b6536c1cc028bf4083d436dace1f664fc68  linux-oneplus-instantnoodle-9e645da0ce76ccb7594d5b2da6fb43fe374b6897.tar.gz
+782e76e96655cda91a125a0949c990e45fc4fc95595920eeda6fca2da59dc40526ba74544828ea694500615d42a48107aa0ae8a9e88803076caaafdb20c60170  linux-oneplus-instantnoodle-295d13567d02435e5dc6294c23d59200cc94a262.tar.gz
 "
