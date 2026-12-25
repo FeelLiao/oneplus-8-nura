@@ -1,5 +1,6 @@
 # Reference: <https://postmarketos.org/vendorkernel>
-# Kernel config based on: arch/arm64/configs/op8_defconfig
+# Kernel config based on: arch/arm64/configs/op8_defconfig, plus the
+# haptics, alert slider, sensor and Bluetooth profile options
 # Source: Xo666/mainline-instantnoodle master latest commit
 # (CI rewrites pkgver/_commit/sha512sums below to the resolved commit at build time;
 #  the values kept here are a known-good baseline: v6.19.0 @ a00235f57)
@@ -7,7 +8,7 @@ maintainer="SQL0106 <liuqiansheng090106@gmail.com>"
 _flavor="oneplus-instantnoodle"
 pkgname=linux-$_flavor
 pkgver=6.19.0
-pkgrel=3
+pkgrel=4
 pkgdesc="Mainline kernel for OnePlus 8 (instantnoodle)"
 arch="aarch64"
 _carch="arm64"
@@ -74,5 +75,5 @@ package() {
 
 sha512sums="
 6ac0d9a827f00f69dbe07700b0b3fbcf3ee2f287d8016671d17e10aa572841121a5c6268f93adb74ce1f036ff834146e95b03a42e01ec3136f873e098aa66651  linux-oneplus-instantnoodle-6.19.0.tar.gz
-ee8c0c85cf7f8ecfd7241ec0f0f0f36a5add716a370600ff122031f15a5b3264d28368d9d5a72b3d3adef60806b051a03f5039c5712c85395aa917a392258108  config-oneplus-instantnoodle.aarch64
+d76dd1a57e1a6b0b93956a5b41de6671097a6f55b9927ec0ac989a3c391a8851d21b33845fdb02cf2be0a303e95a843f4ff3f7ea45e5b4be6ace634a39d8e595  config-oneplus-instantnoodle.aarch64
 "
