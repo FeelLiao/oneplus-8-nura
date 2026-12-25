@@ -610,9 +610,9 @@ jobs:
           UI：console（headless，USB 网络 SSH 172.16.42.1）与 phosh（GNOME 移动界面）
           boot.img / dtbo.img 两个 UI 通用；rootfs 按 UI 提供。
 
-          ### 刷机（⚠️ 会清空 Android super 分区，先备份！）
+          ### 刷机（⚠️ 会覆盖 Android 的 super、boot、dtbo 分区，先备份！）
 
-          1. 备份：`adb root && adb pull /dev/block/by-name/super super.img`
+          1. 备份 super、boot、dtbo 三个分区，步骤见 README（恢复 Android 时三个都需要）
           2. 关机，音量- + 音量+ + 电源 进入 fastboot（bootloader 需已解锁）
           3. 刷入（选一个 UI 版本）：
           ```sh
