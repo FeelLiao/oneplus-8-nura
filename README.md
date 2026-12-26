@@ -18,8 +18,8 @@ them to a GitHub Release.
 | `dtbo.img` | DTBO overlay image, **shared by both UIs** |
 | `sha256sums.txt` | Checksums for all assets |
 
-`boot.img` and `dtbo.img` are UI-independent (the UI lives entirely in the rootfs); CI verifies
-that both build legs produced an identical kernel before publishing a single boot/dtbo pair.
+`boot.img` and `dtbo.img` are UI-independent (the UI lives entirely in the rootfs); a
+Release takes both from the console build leg.
 On non-release builds the same files are attached as Artifacts (`flash-console` / `flash-phosh`).
 
 ## Triggering a build
@@ -39,13 +39,20 @@ build on `ubuntu-24.04-arm`); caches make re-runs significantly faster.
 
 ## Flashing (fastboot)
 
-> ⚠️ **This erases the Android `super` dynamic partition. Back it up first!**
+> ⚠️ **This overwrites the Android `super`, `boot` and `dtbo` partitions. Back up all three first!**
+> A `super` backup alone is not enough: restoring Android also needs the stock `boot` and `dtbo`.
 
-1. Back up the stock super partition (from Android, once):
+1. Back up the stock partitions, once. This needs root: `adb root` is refused on stock builds, so
+   use a rooted Android or a custom recovery whose `adb shell` runs as root:
 ```sh
-adb root
-adb pull /dev/block/by-name/super super.img
+adb shell getprop ro.boot.slot_suffix     # active slot, _a or _b - used below
+adb pull /dev/block/by-name/boot_a stock-boot.img
+adb pull /dev/block/by-name/dtbo_a stock-dtbo.img
+adb pull /dev/block/by-name/super  super.img
 ```
+   If `adb pull` is denied on a rooted Android, read the partitions through `su` instead, e.g.
+   `adb exec-out "su -c 'cat /dev/block/by-name/boot_a'" > stock-boot.img`. Check that every file
+   has the size of its partition before you continue.
 2. Power off, boot to fastboot with `Volume-` + `Volume+` + `Power` (bootloader must be unlocked).
 3. From the Release assets, flash one UI variant:
 ```sh
@@ -65,11 +72,17 @@ ssh user@172.16.42.1        # password 147147
 ```
 - **phosh**: GNOME mobile session on screen; user `user`, password `147147`.
 
+The password is the same in every image and SSH is enabled: change it with `passwd` right after the
+first login.
+
 ### Restore Android
 
+Flash the backups from step 1 while the same slot is active:
+
 ```sh
-# super.img is the backup from step 1
 img2simg super.img super-s.img
+fastboot flash boot  stock-boot.img
+fastboot flash dtbo  stock-dtbo.img
 fastboot flash super super-s.img
 fastboot reboot
 ```

@@ -3,7 +3,7 @@ maintainer="SQL0106 <liuqiansheng090106@gmail.com>"
 pkgname=device-oneplus-instantnoodle
 pkgdesc="OnePlus 8"
 pkgver=1
-pkgrel=0
+pkgrel=1
 url="https://postmarketos.org"
 license="MIT"
 arch="aarch64"
@@ -14,6 +14,7 @@ depends="
 	linux-oneplus-instantnoodle
 	mkbootimg
 	postmarketos-base
+	soc-qcom-qbootctl
 "
 makedepends="
 	devicepkg-dev

@@ -16,7 +16,7 @@ master **最新主线内核源码**构建可刷机镜像并发布到对应 Relea
 | `dtbo.img` | DTBO 覆盖镜像，**两个 UI 通用** |
 | `sha256sums.txt` | 全部资产校验和 |
 
-`boot.img` / `dtbo.img` 与 UI 无关（UI 只存在于 rootfs 里）；CI 会校验两条构建腿的内核哈希一致后才发布单一 boot/dtbo。
+`boot.img` / `dtbo.img` 与 UI 无关（UI 只存在于 rootfs 里）；Release 里的这两个文件取自 console 构建腿。
 非 Release 构建时，同样的文件会作为 Artifacts 上传（`flash-console` / `flash-phosh`）。
 
 ## 触发构建
@@ -35,13 +35,20 @@ arm64 原生编译（`ubuntu-24.04-arm`），内核包约 30-45 分钟/腿，缓
 
 ## 刷机（fastboot）
 
-> ⚠️ **会清空 Android 的 super 动态分区。务必先备份原厂 super 分区再刷。**
+> ⚠️ **会覆盖 Android 的 `super`、`boot` 和 `dtbo` 分区。务必先把三个都备份好再刷。**
+> 只备份 `super` 不够：恢复 Android 还需要原厂的 `boot` 和 `dtbo`。
 
-1. 备份原厂 super 分区（Android 系统下，一次即可）：
+1. 备份原厂分区（一次即可）。需要 root：原厂系统会拒绝 `adb root`，请在已 root 的 Android 或
+   `adb shell` 自带 root 的第三方 recovery 里操作：
 ```sh
-adb root
-adb pull /dev/block/by-name/super super.img
+adb shell getprop ro.boot.slot_suffix     # 当前槽位 _a 或 _b，下面按实际替换
+adb pull /dev/block/by-name/boot_a stock-boot.img
+adb pull /dev/block/by-name/dtbo_a stock-dtbo.img
+adb pull /dev/block/by-name/super  super.img
 ```
+   已 root 的 Android 上如果 `adb pull` 被拒绝，改用 `su` 读取，例如
+   `adb exec-out "su -c 'cat /dev/block/by-name/boot_a'" > stock-boot.img`。继续之前请核对每个文件
+   的大小与分区一致。
 2. 关机，按住 `音量-` + `音量+` + `电源` 进入 fastboot（bootloader 需已解锁）。
 3. 下载 Release 资产，按 UI 选一套刷入：
 ```sh
@@ -61,11 +68,16 @@ ssh user@172.16.42.1        # 密码 147147
 ```
 - phosh 版：开屏即 GNOME 移动界面，用户 `user` 密码 `147147`。
 
+所有镜像的密码都一样，而且 SSH 默认开启：首次登录后请马上用 `passwd` 修改。
+
 ### 恢复 Android
 
+在同一个槽位下刷回步骤 1 的备份：
+
 ```sh
-# super.img 为步骤 1 备份的原厂分区
 img2simg super.img super-s.img
+fastboot flash boot  stock-boot.img
+fastboot flash dtbo  stock-dtbo.img
 fastboot flash super super-s.img
 fastboot reboot
 ```
