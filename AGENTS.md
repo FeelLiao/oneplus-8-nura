@@ -46,13 +46,12 @@
   部分镜像 TLS 会报 TLSV1_ALERT_INTERNAL_ERROR 直接炸掉 init）。对策：预置 config（device/kernel/ui/work/aports）后
   用 `yes '' | pmbootstrap init`（不带 -y），全部吃默认值；镜像保持官方默认源（用户明确不要国内镜像）。
 - 主机依赖：kpartx 缺失会直接报错（用户已许可用 apt 装）。
-- pmbootstrap 在 CI 中**固定到本地验证过的 commit** `6ef6546f9980993a1d0a7cda73497760c9cf60a0`（v3.12.1-era），
-  不随 master 漂移（3.13.0 的 nura.eco remote 校验曾把 CI 搞挂，本地 3.12.1 却正常）。升级 pin 需刻意进行，
-  升级后重新跑一遍本地构建验证再改。
-- pmaports remote 校验随 pmbootstrap 版本变（3.12.x 要 gitlab.postmarketos.org，>=3.13.0 要 gitlab.nura.eco）；
-  CI 里把 postmarketos.org 用 `git remote set-url --add origin` 挂为 origin 的第二 URL（**不能另加 remote**：
-  新 remote 没 fetch 过 refs，pmbootstrap 读 channels.cfg 的 `git show <remote>/main` 会报 invalid object name，
-  CI 二次失败已验证）。origin 克隆即有 refs/remotes/origin/main，两版 pmbootstrap 都选中 origin，均通过。
+- pmbootstrap 在 CI 中**固定到发布版 3.13.1** `1766d7e3661764f159cc9d9dc01f9ea8747582e0`，不随 master 漂移。
+  **不能低于 3.13.1**：Alpine edge 的索引现在会把过长的 `provides` 拆成多行 `p:`（`rocq`、`ocaml-compiler-libs`），
+  旧版解析时报 `Key provides specified twice in block` 直接退出。升级 pin 需刻意进行，升级后重新跑一遍构建验证。
+- pmaports remote 校验：>=3.13.0 要 gitlab.nura.eco，CI 直接从那里克隆，`origin` 即符合，不再需要挂
+  postmarketos.org 第二 URL。**不要另加 remote**：新 remote 没 fetch 过 refs，pmbootstrap 读 channels.cfg 的
+  `git show <remote>/main` 会报 invalid object name（CI 二次失败已验证）。
 - WSL2 内核支持 BLK_DEV_DM / BLK_DEV_LOOP，kpartx + losetup 正常。
 
 ## CI 结构（build.yml）

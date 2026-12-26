@@ -100,29 +100,24 @@ jobs:
 
       - name: Clone pmbootstrap
         run: |
-          # Pin pmbootstrap to the commit verified by a full local build
-          # (v3.12.1-era @ 6ef6546f; latest master drifts and broke CI before,
-          # e.g. the nura.eco remote check appearing in >=3.13.0). Bump the pin
-          # deliberately when a new pmbootstrap feature is actually needed.
+          # Pin pmbootstrap to a release (3.13.1 @ 1766d7e3): latest master
+          # drifts and broke CI before. Do not go below 3.13.1, older versions
+          # abort on the current Alpine edge index with "Key provides
+          # specified twice in block" (rocq, ocaml-compiler-libs).
           git clone https://gitlab.nura.eco/nura/pmbootstrap.git /tmp/pmbootstrap
           git -C /tmp/pmbootstrap checkout --detach \
-            6ef6546f9980993a1d0a7cda73497760c9cf60a0
+            1766d7e3661764f159cc9d9dc01f9ea8747582e0
 
       - name: Prepare pmaports with device overlay
         run: |
           PMAPORTS="$HOME/.local/var/pmbootstrap/cache_git/pmaports"
           mkdir -p "$PMAPORTS"
-          # pmbootstrap validates the pmaports git remote URL, and the expected
-          # URL changed with the postmarketOS->nura rename (3.12.x wants
-          # gitlab.postmarketos.org, >=3.13 wants gitlab.nura.eco).
-          # Register BOTH URLs on the SAME remote "origin": origin already has
-          # fetched refs (refs/remotes/origin/main) from the clone, and
-          # pmbootstrap reads channels.cfg via 'git show <remote>/main' - a
-          # remote added without fetching has no refs and breaks that.
+          # pmbootstrap validates the pmaports git remote URL; >=3.13 wants
+          # gitlab.nura.eco, which is what we clone from. It reads channels.cfg
+          # via 'git show <remote>/main', so keep using "origin" from the
+          # clone: a remote added without fetching has no refs and breaks that.
           git clone --depth 1 \
             https://gitlab.nura.eco/nura/pmaports.git "$PMAPORTS"
-          git -C "$PMAPORTS" remote set-url --add origin \
-            https://gitlab.postmarketos.org/postmarketOS/pmaports.git
           cp -r packages/device-oneplus-instantnoodle "$PMAPORTS/device/testing/"
           cp -r packages/linux-oneplus-instantnoodle "$PMAPORTS/device/testing/"
           cp -r packages/firmware-oneplus-instantnoodle "$PMAPORTS/device/testing/"
